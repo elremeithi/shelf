@@ -88,6 +88,7 @@ func main() {
 	}
 	s.loadSecret()
 	s.tc = newTranscoder(s.cache)
+	go s.partJanitor()
 	s.loadAssets()
 
 	if s.user == "" || s.pass == "" {
@@ -98,6 +99,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.HandleFunc("GET /_/{name}", s.handleAsset)
+	mux.HandleFunc("GET /sw.js", s.handleServiceWorker)
 	mux.HandleFunc("GET /api/me", s.handleMe)
 	mux.HandleFunc("POST /api/login", s.handleLogin)
 	mux.HandleFunc("POST /api/logout", s.handleLogout)
@@ -122,6 +124,7 @@ func main() {
 	mux.HandleFunc("GET /api/sync/hash", s.auth(s.handleSyncHash))
 	mux.HandleFunc("GET /api/sync/upload", s.auth(s.handleSyncOffset))
 	mux.HandleFunc("PUT /api/sync/upload", s.write(s.handleSyncChunk))
+	mux.HandleFunc("DELETE /api/sync/upload", s.write(s.handleSyncCancel))
 	mux.HandleFunc("POST /api/sync/mkdir", s.write(s.handleMkdirAll))
 
 	srv := &http.Server{
@@ -155,7 +158,7 @@ func (s *server) loadAssets() {
 	s.assets = map[string][]byte{}
 	sub, _ := fs.Sub(webFS, "web")
 	h := sha256.New()
-	for _, n := range []string{"app.js", "style.css", "hls.min.js"} {
+	for _, n := range []string{"app.js", "style.css", "hls.min.js", "sw.js"} {
 		b, err := fs.ReadFile(sub, n)
 		if err != nil {
 			log.Fatal(err)
@@ -177,6 +180,14 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Write(s.index)
+}
+
+// handleServiceWorker serves the download helper from the site root, so it
+// can see every download link. Browsers check it for updates on each visit.
+func (s *server) handleServiceWorker(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(s.assets["sw.js"])
 }
 
 func (s *server) handleAsset(w http.ResponseWriter, r *http.Request) {

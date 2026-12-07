@@ -23,6 +23,7 @@ func newTestServer(t *testing.T) (*server, *http.ServeMux, string) {
 	mux.HandleFunc("GET /api/sync/hash", s.auth(s.handleSyncHash))
 	mux.HandleFunc("GET /api/sync/upload", s.auth(s.handleSyncOffset))
 	mux.HandleFunc("PUT /api/sync/upload", s.write(s.handleSyncChunk))
+	mux.HandleFunc("DELETE /api/sync/upload", s.write(s.handleSyncCancel))
 	mux.HandleFunc("POST /api/sync/mkdir", s.write(s.handleMkdirAll))
 	return s, mux, root
 }
@@ -144,5 +145,46 @@ func TestSyncTreeOfMissingFolder(t *testing.T) {
 	if code, _ := do(t, mux, "GET", "/api/sync/tree?p=/../../etc", nil); code != 200 {
 		// Cleaned to /etc inside the root: it simply does not exist there.
 		t.Fatalf("traversal attempt: %d", code)
+	}
+}
+
+func TestSyncChunkCutMidwayStillChecksOut(t *testing.T) {
+	_, mux, root := newTestServer(t)
+	data := bytes.Repeat([]byte("abcdefghij"), 5000) // 50000 bytes
+	q := "/api/sync/upload?p=/Cut&name=v.mp4&id=cutmidway1"
+	if code, _ := do(t, mux, "PUT", q+"&offset=0", data[:20000]); code != 200 {
+		t.Fatal("first chunk failed")
+	}
+	// A dropped connection: some bytes of the next chunk reached the disk, but
+	// the request never finished, so the saved checksum state does not cover them.
+	part := filepath.Join(root, "Cut", ".shelf-part-cutmidway1")
+	f, _ := os.OpenFile(part, os.O_WRONLY|os.O_APPEND, 0)
+	f.Write(data[20000:27000])
+	f.Close()
+	_, out := do(t, mux, "GET", q, nil)
+	if out["offset"].(float64) != 27000 {
+		t.Fatalf("resume offset = %v", out["offset"])
+	}
+	code, out := do(t, mux, "PUT", fmt.Sprintf("%s&offset=27000&final=1&size=%d&sha256=%s", q, len(data), sum(data)), data[27000:])
+	if code != 200 || out["sha256"] != sum(data) {
+		t.Fatalf("final after a cut chunk: %d %v", code, out)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, "Cut", "v.mp4")); !bytes.Equal(got, data) {
+		t.Fatal("stored file differs")
+	}
+}
+
+func TestSyncCancelRemovesPart(t *testing.T) {
+	s, mux, root := newTestServer(t)
+	q := "/api/sync/upload?p=/C&name=x.bin&id=cancel0001"
+	do(t, mux, "PUT", q+"&offset=0", []byte("partial"))
+	if code, _ := do(t, mux, "DELETE", q, nil); code != 200 {
+		t.Fatal("cancel failed")
+	}
+	if _, err := os.Stat(filepath.Join(root, "C", ".shelf-part-cancel0001")); err == nil {
+		t.Fatal("part file left behind")
+	}
+	if _, err := os.Stat(s.statePath("cancel0001")); err == nil {
+		t.Fatal("checksum state left behind")
 	}
 }

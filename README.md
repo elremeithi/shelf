@@ -105,6 +105,16 @@ Touch: long-press selects, swipe left/right steps through the viewer, swipe down
 - HEIC and TIFF pictures are shown through a server-made JPEG preview, as far as the bundled ffmpeg can read them.
 - There is a single account, not per-user permissions or share links.
 
+## Behind Cloudflare or another proxy
+
+Large transfers are split into pieces automatically, so they work through proxies that limit request size or cut long connections (Cloudflare's free plan refuses request bodies over 100 MB):
+
+- **Uploads** from the web page and the app go in 8 MB pieces. If a connection drops, the upload asks the server how much arrived and continues from there. A file appears only when it is complete; the server checks its size (and, from the app, its SHA-256). Partial uploads nobody continues are removed after three days.
+- **Downloads** in the app are fetched as 16 MB range requests and resume after a drop.
+- **Downloads** in the browser go through a small service worker that fetches them in 16 MB pieces and re-requests a piece that drops; the browser still sees one normal download. Browsers only allow this on `https://` addresses (and `localhost`); on a plain `http://` LAN address downloads go straight to the server, which is fine there.
+
+Folder downloads as a zip are built on the fly and cannot be split; for very large folders use the app's sync instead.
+
 ## Troubleshooting uploads
 
 - **"Shelf cannot write to this folder"** (banner) or **"permission denied: Shelf runs as user …"**: the user set by `PUID`/`PGID` has no write access to that folder on the server. Either give it access (on Unraid, shares normally belong to `nobody:users`, which is 99:100; a folder created by root, or by Docker for a path that did not exist yet, does not) or set `PUID`/`PGID` to the folder's owner. The container log also notes at start-up when the top folder is not writable.

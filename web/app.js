@@ -450,10 +450,7 @@ const actions = {
   download() {
     const paths = [...state.sel];
     const one = paths.length === 1 && state.view.find(e => pathOf(e) === paths[0]);
-    const url = one && !one.d ? fileURL(paths[0]) + '?dl' : '/api/zip?' + paths.map(p => 'p=' + encodeURIComponent(p)).join('&');
-    const a = document.createElement('a');
-    a.href = url; a.download = '';
-    document.body.append(a); a.click(); a.remove();
+    startDownload(one && !one.d ? fileURL(paths[0]) + '?dl' : '/api/zip?' + paths.map(p => 'p=' + encodeURIComponent(p)).join('&'));
   },
   async rename() {
     const p = [...state.sel][0];
@@ -548,7 +545,8 @@ function pumpUploads() {
     let sent = up.sent;
     for (const j of up.active) sent += j.loaded;
     const pct = up.bytes ? Math.min(100, Math.round(sent / up.bytes * 100)) : 0;
-    $('#upText').textContent = `Uploading ${Math.min(up.done + up.failed + 1, up.total)} of ${up.total} · ${pct}%`;
+    const retrying = [...up.active].some(j => j.retrying);
+    $('#upText').textContent = `Uploading ${Math.min(up.done + up.failed + 1, up.total)} of ${up.total} · ${pct}%${retrying ? ' · connection lost, retrying' : ''}`;
     $('#upFill').style.width = pct + '%';
     return;
   }
@@ -571,7 +569,7 @@ function uploadError(job, xhr) {
   try { msg = JSON.parse(xhr.responseText).error || ''; } catch {}
   if (!msg) {
     switch (xhr.status) {
-      case 0: msg = 'the connection was cut before the upload finished. If Shelf is behind a reverse proxy or tunnel, it may be blocking or limiting uploads.'; break;
+      case 0: msg = 'the connection kept dropping, even after retrying for several minutes. Try again when the connection is steadier; the upload continues where it stopped.'; break;
       case 401: msg = 'your login has expired. Reload the page and sign in again.'; break;
       case 413: msg = 'a proxy in front of Shelf refused the file as too large (for nginx, raise client_max_body_size).'; break;
       case 502: case 503: case 504: msg = `a proxy in front of Shelf gave up on the upload (HTTP ${xhr.status}).`; break;
@@ -589,31 +587,104 @@ function reportUploadErrors() {
   upErrors.clear();
 }
 
+// Files are sent in 8 MB pieces that the server appends to a hidden part
+// file. Each request stays far below proxy limits (Cloudflare refuses bodies
+// over 100 MB), and a dropped connection costs one piece: the upload asks the
+// server how much arrived and carries on from there.
+const CHUNK = 8 * 1024 * 1024;
+const RETRYABLE = new Set([0, 408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// A stable id per file, so a retried or re-dropped upload continues where it stopped.
+function uploadId(job) {
+  const key = `${job.dir}/${job.rel}|${job.file.size}|${job.file.lastModified}`;
+  let a = 0x811c9dc5, b = 0x01000193, c = 0x12345678, d = 0x9e3779b9;
+  for (let i = 0; i < key.length; i++) {
+    const k = key.charCodeAt(i);
+    a = Math.imul(a ^ k, 0x01000193); b = Math.imul(b ^ k, 0x85ebca6b);
+    c = Math.imul(c ^ k, 0xc2b2ae35); d = Math.imul(d ^ k, 0x27d4eb2f);
+  }
+  return [a, b, c, d].map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+// One request; resolves with the XHR whatever the status, rejects only on abort.
+function sendPiece(job, method, url, body) {
+  return new Promise((resolve, reject) => {
+    const xhr = job.xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    xhr.setRequestHeader('X-Shelf', '1');
+    if (body) xhr.upload.onprogress = e => { job.loaded = job.offset + e.loaded; pumpUploads(); };
+    xhr.onload = xhr.onerror = xhr.ontimeout = () => resolve(xhr);
+    xhr.onabort = () => reject(new Error('aborted'));
+    xhr.send(body || null);
+  });
+}
+
+async function runUpload(job) {
+  const f = job.file;
+  const base = `/api/sync/upload?p=${encodeURIComponent(job.dir)}&name=${encodeURIComponent(job.rel)}&id=${uploadId(job)}`;
+  job.base = base;
+  job.offset = 0;
+  let tries = 0;
+  const offsetNow = async () => {
+    const x = await sendPiece(job, 'GET', base);
+    if (x.status !== 200) return null;
+    try { return JSON.parse(x.responseText).offset; } catch { return null; }
+  };
+  const back = await offsetNow();   // a previous attempt may have sent part of it
+  if (back !== null && back <= f.size) job.offset = back;
+  for (;;) {
+    const end = Math.min(f.size, job.offset + CHUNK);
+    const last = end >= f.size;
+    let url = `${base}&offset=${job.offset}`;
+    if (last) url += `&final=1&size=${f.size}&mtime=${f.lastModified}&mode=keep`;
+    const x = await sendPiece(job, 'PUT', url, f.slice(job.offset, end));
+    if (x.status === 200) {
+      tries = 0;
+      if (last) return x;
+      try { job.offset = JSON.parse(x.responseText).offset; } catch { job.offset = end; }
+      job.loaded = job.offset;
+      continue;
+    }
+    if (x.status === 409) {   // the server says where to continue
+      try { job.offset = JSON.parse(x.responseText).offset; continue; } catch {}
+    }
+    if (!RETRYABLE.has(x.status) || ++tries > 10) return x;
+    job.retrying = true;
+    pumpUploads();
+    await wait(Math.min(30000, 1000 * 2 ** (tries - 1)));
+    job.retrying = false;
+    const at = await offsetNow();
+    if (at !== null) job.offset = at;
+  }
+}
+
 function startUpload(job) {
-  const xhr = job.xhr = new XMLHttpRequest();
   up.active.add(job);
-  xhr.open('PUT', `/api/upload?p=${encodeURIComponent(job.dir)}&name=${encodeURIComponent(job.rel)}`);
-  xhr.setRequestHeader('X-Shelf', '1');
-  xhr.upload.onprogress = e => { job.loaded = e.loaded; pumpUploads(); };
-  xhr.onloadend = () => {
+  job.loaded = 0;
+  runUpload(job).then(xhr => {
     up.active.delete(job);
     up.sent += job.file.size;
     if (xhr.status >= 200 && xhr.status < 300) up.done++;
     else {
       up.failed++;
-      if (!job.cancelled) {
-        uploadError(job, xhr);
-      }
+      if (!job.cancelled) uploadError(job, xhr);
     }
     pumpUploads();
-  };
-  xhr.send(job.file);
+  }, () => {
+    // Cancelled: forget what was sent so far.
+    up.active.delete(job);
+    up.sent += job.file.size;
+    up.failed++;
+    if (job.base) fetch(job.base, { method: 'DELETE', headers: { 'X-Shelf': '1' } }).catch(() => {});
+    pumpUploads();
+  });
 }
 
 $('#upCancel').addEventListener('click', () => {
   up.failed += up.queue.length;
   up.queue.length = 0;
-  for (const j of up.active) { j.cancelled = true; j.xhr.abort(); }
+  for (const j of up.active) { j.cancelled = true; if (j.xhr) j.xhr.abort(); }
 });
 $('#uploadBtn').addEventListener('click', () => $('#filePick').click());
 $('#filePick').addEventListener('change', e => {
@@ -1204,6 +1275,31 @@ addEventListener('keydown', e => {
 });
 
 // ---- start ---------------------------------------------------------------
+
+// Starts a download in a hidden frame. Unlike a link with a download
+// attribute, a frame navigation passes through the service worker, which
+// fetches the file in pieces; the server's Content-Disposition names it.
+function startDownload(url) {
+  const f = document.createElement('iframe');
+  f.hidden = true;
+  f.src = url;
+  document.body.append(f);
+  setTimeout(() => f.remove(), 120000);
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('#lbDl');
+  if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  startDownload(a.href);
+});
+
+// Downloads go through the service worker in sw.js, which fetches them in
+// pieces. Browsers allow it only on https (and localhost).
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // Pings keep the worker alive while a long download streams through it.
+  setInterval(() => { const c = navigator.serviceWorker.controller; if (c) c.postMessage('ping'); }, 20000);
+}
 
 (async function init() {
   applyPrefs();

@@ -181,6 +181,20 @@ public class SyncEngineTest {
         assertEquals("uploaded in the browser", text(new File(phone, "Album/from web.png")));
     }
 
+    /** Large files both ways; run with SHELF_TEST_URL pointing at a proxy that drops connections. */
+    @Test
+    public void bigFilesSurviveDroppedConnections() throws Exception {
+        byte[] down = random(70_000_000), upBytes = random(45_000_000);
+        put(srv(""), "from server.mkv", down, OLD);
+        put(phone, "from phone.mp4", upBytes, OLD);
+        SyncEngine.Result r = sync(SyncEngine.Mode.TWO_WAY);
+        assertNull(r.fatal);
+        assertEquals(r.errors.toString(), 0, r.failed);
+        assertArrayEquals(down, read(new File(phone, "from server.mkv")));
+        assertArrayEquals(upBytes, read(srv("from phone.mp4")));
+        assertEquals("Up to date", sync(SyncEngine.Mode.TWO_WAY).summary());
+    }
+
     @Test
     public void wrongPasswordIsReported() {
         ShelfClient bad = new ShelfClient(url, "u", "wrong-password", null);

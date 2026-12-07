@@ -310,25 +310,43 @@ public class ShelfClient {
         }
     }
 
-    /** Downloads a server file starting at offset into out (resume with Range). */
+    public static final int DOWNLOAD_CHUNK = 16 * 1024 * 1024;
+
+    /**
+     * Downloads a server file into out, starting at offset, as a series of
+     * 16 MB range requests. No request runs long enough to be cut by a proxy
+     * such as Cloudflare, and a dropped connection only repeats the missing
+     * bytes. Stops if the file changes on the server meanwhile.
+     */
     public void download(String path, long offset, long size, OutputStream out, Progress progress, Cancel cancel) throws IOException {
-        int failures = 0;
         long done = offset;
-        while (true) {
+        String validator = null;
+        int failures = 0;
+        byte[] buf = new byte[65536];
+        while (done < size) {
+            if (cancel != null && cancel.cancelled()) throw new IOException("Cancelled");
+            long end = Math.min(size, done + DOWNLOAD_CHUNK) - 1;
             try {
                 HttpURLConnection c = open("GET", fileUrl(path));
-                if (done > 0) c.setRequestProperty("Range", "bytes=" + done + "-");
+                c.setRequestProperty("Range", "bytes=" + done + "-" + end);
+                if (validator != null) c.setRequestProperty("If-Range", validator);
                 int code = c.getResponseCode();
                 if (code == 401 && user != null && !user.isEmpty()) { login(); continue; }
-                if (code == 416 && done >= size) return;
                 if (code >= 400) {
                     String msg = "HTTP " + code;
                     try { msg = new JSONObject(readAll(c.getErrorStream())).optString("error", msg); } catch (Exception ignored) {}
+                    if (code >= 500 || code == 408 || code == 429) throw new IOException("download failed: " + msg);
                     throw new ApiException(code, "download failed: " + msg);
                 }
-                if (done > 0 && code != 206) throw new IOException("The server ignored the resume request");
+                if (code != 206) {
+                    c.disconnect();
+                    if (validator != null) throw new ApiException(409, "The file changed on the server during the download");
+                    throw new ApiException(code, "The server did not send the requested part of the file");
+                }
+                String range = c.getHeaderField("Content-Range");
+                if (range == null || !range.startsWith("bytes " + done + "-")) throw new IOException("The server sent the wrong part of the file");
+                if (validator == null) validator = c.getHeaderField("Last-Modified");
                 try (InputStream in = c.getInputStream()) {
-                    byte[] buf = new byte[65536];
                     int n;
                     while ((n = in.read(buf)) > 0) {
                         if (cancel != null && cancel.cancelled()) throw new IOException("Cancelled");
@@ -337,15 +355,13 @@ public class ShelfClient {
                         if (progress != null) progress.onBytes(done, size);
                     }
                 }
-                if (done != size) throw new IOException("Download ended early");
-                return;
+                failures = 0;
             } catch (ApiException e) {
                 throw e;
             } catch (IOException e) {
-                if ((cancel != null && cancel.cancelled()) || ++failures > 5) throw e;
+                // Whatever arrived before the drop is kept; the next request starts after it.
+                if ((cancel != null && cancel.cancelled()) || ++failures > 10) throw e;
                 sleep(failures);
-            } catch (Exception e) {
-                throw new IOException(e.getMessage(), e);
             }
         }
     }
