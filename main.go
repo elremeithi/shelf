@@ -31,6 +31,10 @@ import (
 //go:embed web
 var webFS embed.FS
 
+// version is Shelf's release number, shown at the bottom of the page with the
+// build (a hash of the web files, which changes with every build).
+const version = "1.3"
+
 type server struct {
 	root       string
 	cache      string
@@ -45,6 +49,7 @@ type server struct {
 	flight  map[string]chan struct{}
 
 	index  []byte
+	build  string
 	assets map[string][]byte
 }
 
@@ -171,7 +176,8 @@ func (s *server) loadAssets() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	s.index = []byte(strings.ReplaceAll(string(idx), "{{v}}", ver))
+	s.build = ver
+	s.index = []byte(strings.NewReplacer("{{v}}", ver, "{{version}}", version).Replace(string(idx)))
 }
 
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -280,6 +286,8 @@ func (s *server) write(h http.HandlerFunc) http.HandlerFunc {
 func (s *server) handleMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"app":      "shelf",
+		"version":  version,
+		"build":    s.build,
 		"sync":     1,
 		"authed":   s.authed(r),
 		"login":    s.user != "",

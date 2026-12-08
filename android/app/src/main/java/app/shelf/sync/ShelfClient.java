@@ -174,6 +174,15 @@ public class ShelfClient {
         return me.optBoolean("readonly");
     }
 
+    /** The server's version and build, like "1.3 · build 4f2c…", or "" for servers too old to say. */
+    public String serverVersion() throws IOException {
+        JSONObject me = result(open("GET", base + "/api/me"));
+        String v = me.optString("version");
+        String b = me.optString("build");
+        if (v.isEmpty()) return "";
+        return v + (b.isEmpty() ? "" : " · build " + b);
+    }
+
     public void login() throws IOException {
         JSONObject in = new JSONObject();
         try { in.put("user", user); in.put("password", password); } catch (Exception ignored) {}

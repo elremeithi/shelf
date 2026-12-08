@@ -61,6 +61,30 @@ public class MainActivity extends Activity {
         add.setOnClickListener(v -> startActivity(new Intent(this, PairActivity.class)));
         Ui.add(page, add, 16);
 
+        // Versions at the bottom: this app, and the server it talks to.
+        String app = "?";
+        long build = 0;
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            app = pi.versionName;
+            build = android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : versionCodeOld(pi);
+        } catch (Exception ignored) {}
+        String appLine = "Shelf sync " + app + " · build " + build;
+        TextView versions = Ui.text(this, appLine, 12, R.color.dim, false);
+        versions.setGravity(Gravity.CENTER_HORIZONTAL);
+        Ui.add(page, versions, 28);
+        Ui.IO.execute(() -> {
+            String server;
+            try {
+                String v = Prefs.client(this).serverVersion();
+                server = v.isEmpty() ? "Server: an older Shelf without a version number" : "Server: Shelf " + v;
+            } catch (Exception e) {
+                server = "Server: not reachable right now";
+            }
+            final String line = server;
+            runOnUiThread(() -> versions.setText(appLine + "\n" + line));
+        });
+
     }
 
     @Override
@@ -178,6 +202,9 @@ public class MainActivity extends Activity {
         }
         shown = sig.toString();
     }
+
+    @SuppressWarnings("deprecation")
+    private static long versionCodeOld(android.content.pm.PackageInfo pi) { return pi.versionCode; }
 
     static String interval(int m) {
         if (m < 60) return m + " minutes";
