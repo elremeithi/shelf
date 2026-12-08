@@ -105,6 +105,24 @@ Touch: long-press selects, swipe left/right steps through the viewer, swipe down
 - HEIC and TIFF pictures are shown through a server-made JPEG preview, as far as the bundled ffmpeg can read them.
 - There is a single account, not per-user permissions or share links.
 
+## Playing on a TV
+
+**In the Android app**, tap the TV button in the viewer (or **Play on a TV…** in the menu) and pick a device. The app finds and drives:
+
+| TVs and players | How |
+| --- | --- |
+| Chromecast, Google TV, Android TV, and TVs with Chromecast built-in (Sony, TCL, Hisense, Philips, Vizio…) | Google Cast (no Google Play services needed) |
+| Most Samsung, LG, Sony, Panasonic, Philips and Hisense smart TVs, and many receivers | DLNA / UPnP |
+| Roku players and Roku TVs (TCL, Hisense…) | Roku's control protocol |
+
+While casting, a remote sits at the bottom of the app (play/pause, seek, stop, volume), and stepping through the viewer sends each photo, video or song to the TV. If a TV cannot play a file's format, the server converts it on the fly (HLS for Google Cast and Roku, an MPEG-TS or MP3 stream for DLNA); when a TV refuses the original, the app switches to the conversion by itself. **Mirror whole screen** opens Android's own screen casting (Miracast, Smart View, Cast screen) for anything else.
+
+**In a browser**, the viewer shows a TV button where the browser can cast: Chrome (Chromecast) and Safari on iPhone, iPad and Mac (AirPlay, including AirPlay TVs from Samsung, LG, Sony and Vizio).
+
+Not reachable from Android: AirPlay-only devices and Fire TV. Use Safari, or screen mirroring.
+
+TVs cannot log in, so they get *cast links*: URLs that work for 24 hours and only for one file. Changing the password cancels all of them. The TV must be able to reach the server's address (same network, or a public address).
+
 ## Behind Cloudflare or another proxy
 
 Large transfers are split into pieces automatically, so they work through proxies that limit request size or cut long connections (Cloudflare's free plan refuses request bodies over 100 MB):

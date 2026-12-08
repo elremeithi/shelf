@@ -23,6 +23,7 @@ const ICONS = {
   minimize: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   logout: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M15 8l4 4-4 4M19 12H9"/>',
   home: '<path d="m4 11 8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+  cast: '<path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 9 9M2 16a5 5 0 0 1 5 5"/><path d="M2 20h.01"/>',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 document.querySelectorAll('i[data-icon]').forEach(i => { i.innerHTML = icon(i.dataset.icon); });
@@ -969,6 +970,10 @@ function showMedia() {
   $('#lbDl').href = fileURL(p) + '?dl';
   $('#lbPrev').style.visibility = lb.i > 0 ? '' : 'hidden';
   $('#lbNext').style.visibility = lb.i < lb.list.length - 1 ? '' : 'hidden';
+  castPrepare(e, p, token);
+  // While the app is casting, stepping through the viewer follows on the TV.
+  if (castApp && castApp.active && e.k !== 'i') return showOnTv(e, p);
+  if (castApp && castApp.active) appCast(e, p);
 
   if (e.k === 'i') {
     const img = new Image();
@@ -1069,6 +1074,101 @@ $('#lbFs').addEventListener('click', toggleFS);
 $('#lbPrev').addEventListener('click', () => step(-1));
 $('#lbNext').addEventListener('click', () => step(1));
 stage.addEventListener('click', e => { if (e.target === stage) closeLightbox(); });
+
+// ---- casting to a TV ------------------------------------------------------
+//
+// In the Shelf app, the app casts (Google Cast, DLNA and Roku TVs) through a
+// bridge. In a browser, the browser's own casting is used: Chrome's Remote
+// Playback (Chromecast) and Safari's AirPlay picker. TVs cannot log in, so
+// they get a cast link: a URL valid for one day and only for that file.
+
+const castBtn = $('#lbCast');
+let castApp = null;   // { active, device } while the app is connected to a TV
+let castSent = '';    // what the TV was last given, so it is not sent twice
+const hasAirPlay = !!window.WebKitPlaybackTargetAvailabilityEvent;
+const hasRemote = 'remote' in HTMLMediaElement.prototype;
+const castLinks = new Map();
+
+function castLink(p) {
+  if (!castLinks.has(p)) castLinks.set(p, api('GET', '/api/cast/link?p=' + encodeURIComponent(p)).catch(err => { castLinks.delete(p); throw err; }));
+  return castLinks.get(p);
+}
+const absolute = u => new URL(u, location.href).href;
+
+if (window.ShelfApp) {
+  try { castApp = JSON.parse(window.ShelfApp.state()); } catch { castApp = { active: false }; }
+  // The app reports when a TV connects or disconnects.
+  window.shelfCastChanged = st => {
+    castApp = st;
+    if (!st.active) castSent = '';
+    if (lb.open) showMedia();
+  };
+}
+
+function castPrepare(e, p, token) {
+  if (window.ShelfApp) {
+    castBtn.hidden = false;
+    castBtn.classList.toggle('on', !!(castApp && castApp.active));
+    return;
+  }
+  castBtn.hidden = true;
+  if (e.k === 'i' || !(hasRemote || hasAirPlay)) return;
+  // Fetch the link now, so the click can open the picker straight away.
+  castLink(p).then(() => {
+    if (token !== lb.token || !lb.el) return;
+    if (hasAirPlay) {
+      lb.el.addEventListener('webkitplaybacktargetavailabilitychanged', ev => {
+        castBtn.hidden = ev.availability !== 'available';
+      });
+    } else if (lb.el.remote) {
+      lb.el.remote.watchAvailability(a => { if (token === lb.token) castBtn.hidden = !a; }).catch(() => { castBtn.hidden = false; });
+    }
+  }, () => {});
+}
+
+function appCast(e, p) {
+  const key = p + (lb.mode && lb.mode !== 'direct' ? '|convert' : '');
+  if (castApp && castApp.active && key === castSent) return;
+  castSent = key;
+  window.ShelfApp.cast(JSON.stringify({ path: p, name: e.n, kind: e.k, convert: lb.mode && lb.mode !== 'direct' }));
+}
+
+// The viewer's stand-in while a video or song plays on the TV.
+function showOnTv(e, p) {
+  appCast(e, p);
+  const d = document.createElement('div');
+  d.className = 'msg';
+  d.innerHTML = `<div class="big">${icon('cast')}</div><p>Playing on ${esc(castApp.device || 'the TV')}</p><p class="dim">Use the controls at the bottom of the app.</p>`;
+  stage.replaceChildren(d);
+}
+
+castBtn.addEventListener('click', () => {
+  const e = lb.entry;
+  if (!e) return;
+  const p = pathOf(e);
+  if (window.ShelfApp) {
+    if (castApp && castApp.active) window.ShelfApp.pick(); // change TV or stop
+    else { castSent = ''; appCast(e, p); }
+    return;
+  }
+  const el = lb.el;
+  const links = castLinks.get(p);
+  if (!el || !links) return;
+  links.then(l => {
+    // Hand the TV a URL it can open without logging in, keeping the position.
+    const at = el.currentTime || 0;
+    const transcoding = lb.mode && lb.mode !== 'direct';
+    const url = absolute(transcoding && hasAirPlay ? l.hls : l.file);
+    if (lb.hls) { lb.hls.destroy(); lb.hls = null; }
+    if (el.src !== url) {
+      el.src = url;
+      try { el.currentTime = at; } catch {}
+      el.play().catch(() => {});
+    }
+    if (hasAirPlay) el.webkitShowPlaybackTargetPicker();
+    else el.remote.prompt().catch(err => { if (err.name !== 'AbortError') toast('Casting is not available here: ' + err.message, true); });
+  });
+});
 
 // ---- viewer gestures: swipe, pinch, pan, double-tap, wheel ----------------
 

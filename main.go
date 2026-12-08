@@ -33,7 +33,7 @@ var webFS embed.FS
 
 // version is Shelf's release number, shown at the bottom of the page with the
 // build (a hash of the web files, which changes with every build).
-const version = "1.3"
+const version = "1.4"
 
 type server struct {
 	root       string
@@ -111,12 +111,15 @@ func main() {
 
 	mux.HandleFunc("GET /api/ls", s.auth(s.handleList))
 	mux.HandleFunc("GET /api/search", s.auth(s.handleSearch))
-	mux.HandleFunc("GET /api/thumb", s.auth(s.handleThumb))
+	mux.HandleFunc("GET /api/thumb", s.authOrCast(s.handleThumb, pathParam))
 	mux.HandleFunc("GET /api/media/info", s.auth(s.handleMediaInfo))
-	mux.HandleFunc("GET /api/hls/index.m3u8", s.auth(s.handleHLSIndex))
-	mux.HandleFunc("GET /api/hls/seg", s.auth(s.handleHLSSegment))
+	mux.HandleFunc("GET /api/hls/index.m3u8", s.authOrCast(s.handleHLSIndex, pathParam))
+	mux.HandleFunc("GET /api/hls/seg", s.authOrCast(s.handleHLSSegment, pathParam))
+	mux.HandleFunc("GET /api/cast/link", s.auth(s.handleCastLink))
+	mux.HandleFunc("GET /api/stream.ts", s.authOrCast(s.handleStream, pathParam))
+	mux.HandleFunc("GET /api/stream.mp3", s.authOrCast(s.handleStream, pathParam))
 	mux.HandleFunc("GET /api/zip", s.auth(s.handleZip))
-	mux.HandleFunc("GET /files/", s.auth(s.handleFile))
+	mux.HandleFunc("GET /files/", s.authOrCast(s.handleFile, filesPath))
 
 	mux.HandleFunc("PUT /api/upload", s.write(s.handleUpload))
 	mux.HandleFunc("POST /api/mkdir", s.write(s.handleMkdir))
@@ -289,6 +292,7 @@ func (s *server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"version":  version,
 		"build":    s.build,
 		"sync":     1,
+		"cast":     1,
 		"authed":   s.authed(r),
 		"login":    s.user != "",
 		"readonly": s.readonly,

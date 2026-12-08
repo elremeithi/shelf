@@ -235,6 +235,9 @@ func (s *server) handleHLSIndex(w http.ResponseWriter, r *http.Request) {
 	tpl, _ := playlists.Load(j.key)
 	q := r.URL.Query()
 	base := "seg?p=" + urlEscape(q.Get("p")) + "&q=" + j.quality + "&v=" + urlEscape(q.Get("v"))
+	if ct := q.Get("ct"); ct != "" {
+		base += "&ct=" + urlEscape(ct) // a TV playing a cast link needs it on every segment
+	}
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 	w.Header().Set("Cache-Control", "no-store")
 	fmt.Fprint(w, strings.ReplaceAll(tpl.(string), "%s", base))

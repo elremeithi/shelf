@@ -193,6 +193,7 @@ func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
 	if !inert {
 		h.Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:")
 	}
+	dlnaHeaders(w, r, ct, true)
 	if r.URL.Query().Has("dl") {
 		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	}

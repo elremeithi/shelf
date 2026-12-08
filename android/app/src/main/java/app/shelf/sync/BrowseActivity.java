@@ -20,16 +20,39 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.app.AlertDialog;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
 /** The Shelf web interface (gallery, player, file manager) inside the app, already signed in. */
-public class BrowseActivity extends Activity {
+public class BrowseActivity extends Activity implements TvManager.Listener {
     private static final int PICK_FILES = 2;
     private WebView web;
     private FrameLayout root;
+    private TvManager tvs;
+    private LinearLayout tvBar;
+    private TextView tvTitle, tvNote;
+    private SeekBar tvSeek;
+    private Button tvPlay;
+    private boolean seeking;
+    private String pendingPath, pendingName;
+    private boolean pendingConvert;
+    private boolean lastActive;
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenDone;
     private ValueCallback<Uri[]> fileCallback;
@@ -46,11 +69,17 @@ public class BrowseActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         Scheduler.scheduleAll(this);
+        tvs = TvManager.get(this);
         root = new FrameLayout(this);
         root.setFitsSystemWindows(true);
         web = new WebView(this);
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        // The page fills the screen; the TV remote sits under it while casting.
+        LinearLayout content = Ui.column(this);
+        content.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        content.addView(buildTvBar(), new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(content, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
+        web.addJavascriptInterface(new Bridge(), "ShelfApp");
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -88,6 +117,7 @@ public class BrowseActivity extends Activity {
                 fullscreenDone = cb;
                 root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 web.setVisibility(View.GONE);
+                tvBar.setVisibility(View.GONE);
                 if (getActionBar() != null) getActionBar().hide();
                 systemBars(false);
             }
@@ -98,6 +128,7 @@ public class BrowseActivity extends Activity {
                 root.removeView(fullscreen);
                 fullscreen = null;
                 web.setVisibility(View.VISIBLE);
+                onTvChanged();
                 if (getActionBar() != null) getActionBar().show();
                 systemBars(true);
                 if (fullscreenDone != null) fullscreenDone.onCustomViewHidden();
@@ -170,6 +201,8 @@ public class BrowseActivity extends Activity {
         menu.add(0, 1, 0, "Sync folders").setIcon(R.drawable.ic_sync).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         menu.add(0, 2, 0, "Sync folders");
         menu.add(0, 3, 0, "Server and login");
+        menu.add(0, 5, 0, "Play on a TV…");
+        menu.add(0, 6, 0, "Mirror whole screen");
         menu.add(0, 4, 0, "Reload");
         return true;
     }
@@ -183,6 +216,12 @@ public class BrowseActivity extends Activity {
             case 3:
                 startActivity(new Intent(this, LoginActivity.class));
                 return true;
+            case 5:
+                showPicker();
+                return true;
+            case 6:
+                mirrorScreen();
+                return true;
             case 4:
                 web.reload();
                 return true;
@@ -195,6 +234,189 @@ public class BrowseActivity extends Activity {
         if (fullscreen != null) web.getWebChromeClient().onHideCustomView();
         else if (web.canGoBack()) web.goBack();
         else super.onBackPressed();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (tvs != null) { tvs.addListener(this); onTvChanged(); }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (tvs != null) tvs.removeListener(this);
+    }
+
+    // ---- TV casting ------------------------------------------------------------
+
+    /** Called by the Shelf web page (see castApp in app.js). */
+    private class Bridge {
+        @JavascriptInterface
+        public String state() { return tvs.stateJson(); }
+
+        @JavascriptInterface
+        public void cast(String json) {
+            runOnUiThread(() -> {
+                try {
+                    JSONObject j = new JSONObject(json);
+                    String path = j.getString("path"), name = j.optString("name", path);
+                    boolean convert = j.optBoolean("convert");
+                    if (tvs.active()) tvs.cast(path, name, convert);
+                    else { pendingPath = path; pendingName = name; pendingConvert = convert; showPicker(); }
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void pick() { runOnUiThread(BrowseActivity.this::showPicker); }
+    }
+
+    private View buildTvBar() {
+        tvBar = Ui.column(this);
+        tvBar.setBackgroundColor(Ui.color(this, R.color.panel));
+        int p = Ui.dp(this, 12);
+        tvBar.setPadding(p, p / 2, p, p / 2);
+        tvTitle = Ui.text(this, "", 14, R.color.text, true);
+        tvTitle.setSingleLine(true);
+        tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tvBar.addView(tvTitle);
+        tvNote = Ui.text(this, "", 12, R.color.dim, false);
+        tvBar.addView(tvNote);
+        tvSeek = new SeekBar(this);
+        tvSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {}
+            @Override public void onStartTrackingTouch(SeekBar s) { seeking = true; }
+            @Override public void onStopTrackingTouch(SeekBar s) { seeking = false; tvs.seek(s.getProgress() * 1000L); }
+        });
+        tvBar.addView(tvSeek, new LinearLayout.LayoutParams(-1, Ui.dp(this, 36)));
+        LinearLayout row = Ui.row(this);
+        tvPlay = small("Pause", true);
+        tvPlay.setOnClickListener(v -> tvs.playPause());
+        Button stop = small("Stop", false);
+        stop.setOnClickListener(v -> tvs.stop());
+        Button down = small("Vol −", false);
+        down.setOnClickListener(v -> tvs.volume(-1));
+        Button up = small("Vol +", false);
+        up.setOnClickListener(v -> tvs.volume(+1));
+        Button change = small("TV", false);
+        change.setOnClickListener(v -> showPicker());
+        for (Button b : new Button[]{tvPlay, stop, down, up, change}) row.addView(b, Ui.weight(this, b == tvPlay ? 0 : 6));
+        tvBar.addView(row);
+        tvBar.setVisibility(View.GONE);
+        return tvBar;
+    }
+
+    private Button small(String label, boolean primary) {
+        Button b = Ui.button(this, label, primary);
+        b.setMinHeight(Ui.dp(this, 40));
+        b.setMinimumHeight(Ui.dp(this, 40));
+        b.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        b.setTextSize(13);
+        return b;
+    }
+
+    private static String clock(long ms) {
+        long s = ms / 1000;
+        return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
+
+    @Override
+    public void onTvChanged() {
+        if (tvBar == null) return;
+        boolean active = tvs.active() || !tvs.busy.isEmpty();
+        if (fullscreen == null) tvBar.setVisibility(active || !tvs.note.isEmpty() ? View.VISIBLE : View.GONE);
+        TvRenderer t = tvs.tv;
+        TvRenderer.Status s = tvs.status;
+        String head = !tvs.busy.isEmpty() ? tvs.busy
+                : t == null ? "Not casting"
+                : (tvs.title.isEmpty() ? "Connected to " + t.name() + ": open a photo, video or song" : tvs.title + "  ·  " + t.name());
+        tvTitle.setText(head);
+        String line = tvs.note;
+        if (line.isEmpty() && t != null && !tvs.title.isEmpty()) {
+            line = (s.state.equals("PLAYING") ? "Playing" : s.state.equals("PAUSED") ? "Paused" : s.state.equals("BUFFERING") ? "Loading" : "Stopped")
+                    + (s.durationMs > 0 ? "  " + clock(s.positionMs) + " / " + clock(s.durationMs) : "")
+                    + (tvs.converted ? "  ·  converted for the TV" : "");
+        }
+        tvNote.setText(line);
+        tvNote.setTextColor(Ui.color(this, tvs.note.isEmpty() ? R.color.dim : R.color.danger));
+        boolean canSeek = t != null && t.canSeek() && s.durationMs > 0;
+        tvSeek.setVisibility(canSeek ? View.VISIBLE : View.GONE);
+        if (canSeek && !seeking) {
+            tvSeek.setMax((int) (s.durationMs / 1000));
+            tvSeek.setProgress((int) (s.positionMs / 1000));
+        }
+        tvPlay.setText("PLAYING".equals(s.state) ? "Pause" : "Play");
+        boolean nowActive = tvs.active();
+        if (nowActive != lastActive) {
+            lastActive = nowActive;
+            web.evaluateJavascript("window.shelfCastChanged && shelfCastChanged(" + tvs.stateJson() + ")", null);
+        }
+    }
+
+    /** Lists TVs as they are found on the Wi-Fi. */
+    private void showPicker() {
+        List<TvRenderer> found = new ArrayList<>();
+        List<String> rows = new ArrayList<>();
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, rows);
+        Runnable refresh = () -> {
+            rows.clear();
+            for (TvRenderer t : found) rows.add(t.name() + "   ·   " + t.kind());
+            rows.add("Mirror the whole screen (Android's own casting)");
+            if (tvs.active()) rows.add("Stop casting to " + tvs.tv.name());
+            adapter.notifyDataSetChanged();
+        };
+        refresh.run();
+        LinearLayout box = Ui.column(this);
+        int p = Ui.dp(this, 20);
+        box.setPadding(p, p / 2, p, 0);
+        TextView hint = Ui.text(this, "Searching this Wi-Fi for Chromecasts, Google and Android TVs, DLNA TVs (Samsung, LG, Sony, Panasonic, Philips…) and Rokus.", 13, R.color.dim, false);
+        box.addView(hint);
+        ProgressBar spin = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        spin.setIndeterminate(true);
+        box.addView(spin);
+        ListView list = new ListView(this);
+        list.setAdapter(adapter);
+        box.addView(list, new LinearLayout.LayoutParams(-1, Ui.dp(this, 320)));
+        AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Play on a TV").setView(box)
+                .setNegativeButton("Close", null).create();
+        TvDiscovery disc = new TvDiscovery(this, tv -> runOnUiThread(() -> {
+            for (TvRenderer t : found) if (t.id().equals(tv.id())) return;
+            found.add(tv);
+            refresh.run();
+        }));
+        list.setOnItemClickListener((a, v, i, id) -> {
+            dlg.dismiss();
+            if (i < found.size()) {
+                tvs.connect(found.get(i), pendingPath, pendingName, pendingConvert);
+                pendingPath = null;
+            } else if (i == found.size()) {
+                mirrorScreen();
+            } else {
+                tvs.stop();
+            }
+        });
+        dlg.setOnDismissListener(d -> disc.stop());
+        dlg.show();
+        disc.start();
+        // Say so if nothing turns up.
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (!dlg.isShowing()) return;
+            spin.setVisibility(View.GONE);
+            if (found.isEmpty()) hint.setText("No TVs found yet. The TV must be on and on the same Wi-Fi as this phone. AirPlay-only TVs and Fire TV cannot be reached from Android; use screen mirroring or the Shelf web page in Safari instead.");
+        }, 9000);
+    }
+
+    /** Opens Android's own screen casting (Miracast, Smart View, Google Cast screen). */
+    private void mirrorScreen() {
+        String[] actions = {android.provider.Settings.ACTION_CAST_SETTINGS, "android.settings.WIFI_DISPLAY_SETTINGS"};
+        for (String a : actions) {
+            try { startActivity(new Intent(a)); return; } catch (Exception ignored) {}
+        }
+        Intent smartView = getPackageManager().getLaunchIntentForPackage("com.samsung.android.smartmirroring");
+        if (smartView != null) { startActivity(smartView); return; }
+        Toast.makeText(this, "Open Quick Settings and tap Screen cast, Smart View or Screen mirroring", Toast.LENGTH_LONG).show();
     }
 
     @Override

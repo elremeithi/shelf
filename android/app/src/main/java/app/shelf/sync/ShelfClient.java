@@ -174,6 +174,13 @@ public class ShelfClient {
         return me.optBoolean("readonly");
     }
 
+    /** Links a TV can open for one file without logging in (valid for a day). */
+    public JSONObject castLink(String path) throws IOException {
+        JSONObject j = get("/api/cast/link?p=" + enc(path));
+        if (!j.has("file")) throw new IOException("Update Shelf on the server to cast to TVs");
+        return j;
+    }
+
     /** The server's version and build, like "1.3 · build 4f2c…", or "" for servers too old to say. */
     public String serverVersion() throws IOException {
         JSONObject me = result(open("GET", base + "/api/me"));

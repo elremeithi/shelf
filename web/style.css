@@ -169,6 +169,8 @@ img.lb-media { transform-origin: center; will-change: transform; -webkit-user-dr
 #lbCount { color: #bbb; font-variant-numeric: tabular-nums; }
 #lb button, #lb a.icon, #lb select { background: rgba(255,255,255,.12); border-color: transparent; color: #fff; }
 #lbMode { max-width: 42vw; text-overflow: ellipsis; }
+#lbCast.on { background: var(--accent) !important; color: var(--accent-text) !important; }
+#lbStage .msg .dim { color: #888; font-size: 13px; }
 #lbMode option { background: #222; color: #fff; }
 #lb button:hover, #lb a.icon:hover, #lb select:hover { background: rgba(255,255,255,.25); }
 .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 64px !important; padding: 0; justify-content: center; }
