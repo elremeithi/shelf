@@ -198,10 +198,12 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
+        boolean casting = tvs != null && tvs.active();
+        menu.add(0, 5, 0, casting ? "Casting to " + tvs.tv.name() : "Play on a TV")
+                .setIcon(casting ? R.drawable.ic_cast_on : R.drawable.ic_cast).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         menu.add(0, 1, 0, "Sync folders").setIcon(R.drawable.ic_sync).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         menu.add(0, 2, 0, "Sync folders");
         menu.add(0, 3, 0, "Server and login");
-        menu.add(0, 5, 0, "Play on a TV…");
         menu.add(0, 6, 0, "Mirror whole screen");
         menu.add(0, 4, 0, "Reload");
         return true;
@@ -351,6 +353,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         boolean nowActive = tvs.active();
         if (nowActive != lastActive) {
             lastActive = nowActive;
+            invalidateOptionsMenu(); // the top-bar TV button shows whether a TV is connected
             web.evaluateJavascript("window.shelfCastChanged && shelfCastChanged(" + tvs.stateJson() + ")", null);
         }
     }

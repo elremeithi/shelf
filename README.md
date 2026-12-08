@@ -107,7 +107,7 @@ Touch: long-press selects, swipe left/right steps through the viewer, swipe down
 
 ## Playing on a TV
 
-**In the Android app**, tap the TV button in the viewer (or **Play on a TV…** in the menu) and pick a device. The app finds and drives:
+**In the Android app**, tap the TV button in the top bar (or in the viewer) and pick a device. While a TV is connected the button is filled in, and opening a photo, video or song plays it on the TV. The app finds and drives:
 
 | TVs and players | How |
 | --- | --- |
