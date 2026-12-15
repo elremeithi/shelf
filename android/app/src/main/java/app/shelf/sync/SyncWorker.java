@@ -52,7 +52,7 @@ public class SyncWorker extends Worker {
     @Override
     public Result doWork() {
         Context ctx = getApplicationContext();
-        if (!Prefs.configured(ctx)) return Result.success();
+        if (Prefs.servers(ctx).isEmpty()) return Result.success();
         long only = getInputData().getLong("pair", -1);
         List<Db.Pair> pairs = new ArrayList<>();
         if (only < 0) pairs.addAll(Db.get(ctx).pairs());
@@ -69,6 +69,7 @@ public class SyncWorker extends Worker {
             if (LIVE.putIfAbsent(p.id, new Live()) != null) continue; // already running
             PENDING.remove(p.id);
             STOP.remove(p.id);
+            if (Prefs.server(ctx, p.serverId) == null) { LIVE.remove(p.id); continue; } // its server was removed
             try {
                 SyncEngine.Result r = runPair(ctx, p);
                 boolean ok = r.fatal == null && r.failed == 0;
@@ -87,7 +88,7 @@ public class SyncWorker extends Worker {
     private SyncEngine.Result runPair(Context ctx, Db.Pair p) {
         Live live = LIVE.get(p.id);
         String label = p.localName + " → " + p.remotePath;
-        ShelfClient client = Prefs.client(ctx);
+        ShelfClient client = Prefs.client(ctx, p.serverId);
         LocalStore local = new SafStore(ctx, Uri.parse(p.localUri));
         SyncEngine.Listener l = new SyncEngine.Listener() {
             @Override public void onStatus(String text) {

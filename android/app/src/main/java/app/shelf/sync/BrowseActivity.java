@@ -66,6 +66,13 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
             return;
         }
         setTitle("Shelf");
+        if (getActionBar() != null) {
+            // Logo, "Shelf", and the open server as a dropdown to switch servers.
+            getActionBar().setDisplayShowTitleEnabled(false);
+            getActionBar().setDisplayShowCustomEnabled(true);
+            getActionBar().setCustomView(buildTitle(), new android.app.ActionBar.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL));
+        }
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         Scheduler.scheduleAll(this);
@@ -248,6 +255,58 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     protected void onPause() {
         super.onPause();
         if (tvs != null) tvs.removeListener(this);
+    }
+
+    // ---- servers ---------------------------------------------------------------
+
+    private View buildTitle() {
+        LinearLayout row = Ui.row(this);
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.mipmap.ic_launcher);
+        logo.setContentDescription("Shelf");
+        int s = Ui.dp(this, 30);
+        row.addView(logo, new LinearLayout.LayoutParams(s, s));
+        TextView name = Ui.text(this, "Shelf", 18, R.color.text, true);
+        name.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 10), 0);
+        row.addView(name);
+        Prefs.Server cur = Prefs.current(this);
+        TextView pick = Ui.text(this, (cur == null ? "Server" : cur.label()) + "  ▾", 14, R.color.text, false);
+        pick.setSingleLine(true);
+        pick.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        pick.setMaxWidth(getResources().getDisplayMetrics().widthPixels * 2 / 5);
+        pick.setBackground(Ui.rounded(this, R.color.panel, R.color.line, 16));
+        pick.setPadding(Ui.dp(this, 12), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
+        pick.setContentDescription("Server: " + (cur == null ? "" : cur.label()) + ". Tap to switch servers");
+        pick.setOnClickListener(this::showServerMenu);
+        row.addView(pick);
+        return row;
+    }
+
+    private void showServerMenu(View anchor) {
+        android.widget.PopupMenu pm = new android.widget.PopupMenu(this, anchor);
+        List<Prefs.Server> all = Prefs.servers(this);
+        Prefs.Server cur = Prefs.current(this);
+        for (int i = 0; i < all.size(); i++) {
+            Prefs.Server s = all.get(i);
+            pm.getMenu().add(1, 100 + i, i, s.label()).setChecked(cur != null && s.id == cur.id);
+        }
+        pm.getMenu().setGroupCheckable(1, true, true);
+        pm.getMenu().add(2, 1, 100, "Add a server…");
+        if (cur != null) {
+            pm.getMenu().add(2, 2, 101, "Edit this server…");
+            pm.getMenu().add(2, 3, 102, "Remove this server…");
+        }
+        pm.setOnMenuItemClickListener(item -> {
+            int id = item.getItemId();
+            if (id >= 100) {
+                Prefs.Server s = all.get(id - 100);
+                if (cur == null || s.id != cur.id) Servers.open(this, s.id);
+            } else if (id == 1) Servers.add(this);
+            else if (id == 2) Servers.edit(this);
+            else if (id == 3) Servers.confirmRemove(this, cur);
+            return true;
+        });
+        pm.show();
     }
 
     // ---- TV casting ------------------------------------------------------------

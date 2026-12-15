@@ -42,6 +42,7 @@ public class PairActivity extends Activity {
         long id = getIntent().getLongExtra("id", 0);
         pair = id == 0 ? new Db.Pair() : Db.get(this).pair(id);
         if (pair == null) { finish(); return; }
+        if (id == 0) { Prefs.Server cur = Prefs.current(this); if (cur != null) pair.serverId = cur.id; }
         setTitle(id == 0 ? "New sync folder" : "Sync settings");
         LinearLayout page = Ui.page(this);
 
@@ -58,7 +59,8 @@ public class PairActivity extends Activity {
         Ui.add(page, lc, 6);
 
         // Server folder
-        Ui.add(page, Ui.text(this, "Folder on the server", 13, R.color.dim, true), 18);
+        Prefs.Server srv = Prefs.server(this, pair.serverId);
+        Ui.add(page, Ui.text(this, "Folder on the server" + (srv == null ? "" : ": " + srv.label()), 13, R.color.dim, true), 18);
         LinearLayout rc = Ui.card(this);
         remote = Ui.input(this, "/Phone/Camera", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         remote.setText(pair.remotePath);
@@ -255,7 +257,7 @@ public class PairActivity extends Activity {
                         String target = SyncEngine.join(path, n);
                         Ui.IO.execute(() -> {
                             try {
-                                Prefs.client(PairActivity.this).mkdirs(target);
+                                Prefs.client(PairActivity.this, pair.serverId).mkdirs(target);
                                 runOnUiThread(() -> { path = target; load(); });
                             } catch (Exception e) {
                                 runOnUiThread(() -> Toast.makeText(PairActivity.this, "Could not create the folder: " + e.getMessage(), Toast.LENGTH_LONG).show());
@@ -273,7 +275,7 @@ public class PairActivity extends Activity {
                 List<String> out = new ArrayList<>();
                 String err = null;
                 try {
-                    for (ShelfClient.Entry e : Prefs.client(PairActivity.this).list(at)) if (e.dir) out.add(e.name);
+                    for (ShelfClient.Entry e : Prefs.client(PairActivity.this, pair.serverId).list(at)) if (e.dir) out.add(e.name);
                     out.sort(String.CASE_INSENSITIVE_ORDER);
                 } catch (ShelfClient.ApiException e) {
                     err = e.status == 404 ? "This folder does not exist yet. It will be created when you sync." : e.getMessage();

@@ -51,7 +51,8 @@ public class MainActivity extends Activity {
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         LinearLayout page = Ui.page(this);
 
-        TextView where = Ui.text(this, Prefs.url(this) + (Prefs.user(this).isEmpty() ? "" : "  ·  " + Prefs.user(this)), 14, R.color.dim, false);
+        Prefs.Server cur = Prefs.current(this);
+        TextView where = Ui.text(this, (cur == null ? "" : cur.label() + "  ·  ") + Prefs.url(this) + (Prefs.user(this).isEmpty() ? "" : "  ·  " + Prefs.user(this)), 14, R.color.dim, false);
         Ui.add(page, where, 4);
 
         list = Ui.column(this);
@@ -119,6 +120,10 @@ public class MainActivity extends Activity {
         for (Db.Pair p : pairs) {
             LinearLayout c = Ui.card(this);
             c.addView(Ui.text(this, p.localName, 17, R.color.text, true));
+            if (Prefs.servers(this).size() > 1) {
+                Prefs.Server ps = Prefs.server(this, p.serverId);
+                Ui.add(c, Ui.text(this, "Server: " + (ps == null ? "removed" : ps.label()), 13, R.color.dim, false), 2);
+            }
             Ui.add(c, Ui.text(this, "→ " + p.remotePath + " on the server", 14, R.color.text, false), 2);
             String sched = p.intervalMinutes <= 0 ? "Only when started" : "Every " + interval(p.intervalMinutes)
                     + (p.wifiOnly ? ", on Wi-Fi" : "") + (p.chargingOnly ? ", while charging" : "");
@@ -217,7 +222,7 @@ public class MainActivity extends Activity {
     public boolean onCreateOptionsMenu(Menu menu) {
         menu.add(0, 1, 0, "Sync all now");
         menu.add(0, 2, 0, "Server and login");
-        menu.add(0, 3, 0, "Sign out");
+        menu.add(0, 3, 0, "Remove this server");
         return true;
     }
 
@@ -236,16 +241,7 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(this, LoginActivity.class));
                 return true;
             case 3:
-                new AlertDialog.Builder(this)
-                        .setTitle("Sign out?")
-                        .setMessage("Automatic syncs stop until you sign in again. Your sync folders are kept.")
-                        .setPositiveButton("Sign out", (d, w) -> {
-                            for (Db.Pair p : Db.get(this).pairs()) Scheduler.remove(this, p.id);
-                            Prefs.clear(this);
-                            android.webkit.CookieManager.getInstance().removeAllCookies(null);
-                            startActivity(new Intent(this, LoginActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-                        })
-                        .setNegativeButton("Cancel", null).show();
+                Servers.confirmRemove(this, Prefs.current(this));
                 return true;
         }
         return super.onOptionsItemSelected(item);

@@ -15,6 +15,7 @@ import java.util.Map;
 public class Db extends SQLiteOpenHelper implements StateStore {
     public static class Pair {
         public long id;
+        public long serverId = 1;   // which saved server (Prefs.Server) it syncs with
         public String localUri = "", localName = "", remotePath = "/";
         public SyncEngine.Mode mode = SyncEngine.Mode.TWO_WAY;
         public int intervalMinutes = 60;   // 0 = only when started by hand
@@ -33,17 +34,21 @@ public class Db extends SQLiteOpenHelper implements StateStore {
         return instance;
     }
 
-    private Db(Context ctx) { super(ctx, "shelf.db", null, 1); }
+    private Db(Context ctx) { super(ctx, "shelf.db", null, 2); }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE pairs (id INTEGER PRIMARY KEY AUTOINCREMENT, local_uri TEXT, local_name TEXT, remote TEXT, mode TEXT," +
-                " interval INTEGER, wifi INTEGER, charging INTEGER, last_run INTEGER DEFAULT 0, last_result TEXT DEFAULT '', last_ok INTEGER DEFAULT 1)");
+                " interval INTEGER, wifi INTEGER, charging INTEGER, last_run INTEGER DEFAULT 0, last_result TEXT DEFAULT '', last_ok INTEGER DEFAULT 1," +
+                " server INTEGER DEFAULT 1)");
         db.execSQL("CREATE TABLE state (pair INTEGER, path TEXT, ls INTEGER, lm INTEGER, rs INTEGER, rm INTEGER, PRIMARY KEY (pair, path))");
     }
 
     @Override
-    public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {}
+    public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
+        // 1.6: several servers. Existing sync folders belong to the first one (id 1).
+        if (oldV < 2) db.execSQL("ALTER TABLE pairs ADD COLUMN server INTEGER DEFAULT 1");
+    }
 
     private static Pair read(Cursor c) {
         Pair p = new Pair();
@@ -58,10 +63,11 @@ public class Db extends SQLiteOpenHelper implements StateStore {
         p.lastRun = c.getLong(8);
         p.lastResult = c.getString(9);
         p.lastOk = c.getInt(10) != 0;
+        p.serverId = c.getLong(11);
         return p;
     }
 
-    private static final String COLS = "id, local_uri, local_name, remote, mode, interval, wifi, charging, last_run, last_result, last_ok";
+    private static final String COLS = "id, local_uri, local_name, remote, mode, interval, wifi, charging, last_run, last_result, last_ok, server";
 
     public List<Pair> pairs() {
         List<Pair> out = new ArrayList<>();
@@ -86,6 +92,7 @@ public class Db extends SQLiteOpenHelper implements StateStore {
         v.put("interval", p.intervalMinutes);
         v.put("wifi", p.wifiOnly ? 1 : 0);
         v.put("charging", p.chargingOnly ? 1 : 0);
+        v.put("server", p.serverId);
         SQLiteDatabase db = getWritableDatabase();
         if (p.id == 0) p.id = db.insert("pairs", null, v);
         else db.update("pairs", v, "id=?", new String[]{String.valueOf(p.id)});
