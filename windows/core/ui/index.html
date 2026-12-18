@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shelf Sync</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">
+    <img src="logo.svg" alt="" width="28" height="28">
+    <strong>Shelf</strong>
+    <div class="srv">
+      <button id="srvBtn" class="pill" aria-haspopup="menu"><span id="srvName">No server</span> ▾</button>
+      <div id="srvMenu" class="menu" role="menu" hidden></div>
+    </div>
+  </div>
+  <button id="filesBtn" class="primary" hidden>Open files</button>
+</header>
+
+<main>
+  <div id="welcome" class="card" hidden>
+    <h2>Welcome to Shelf Sync</h2>
+    <p class="dim">Connect to your Shelf server to browse it and sync folders on this PC with it.</p>
+    <button id="welcomeAdd" class="primary">Connect to a server</button>
+  </div>
+
+  <section id="syncs" hidden>
+    <div class="head"><h1>Sync folders</h1><button id="syncAll">Sync all two-way now</button></div>
+    <div id="pairs"></div>
+    <button id="addPair" class="primary wide">+ Add a sync folder</button>
+    <div class="card note dim">
+      <b>Two-way</b>: new and changed files are copied both ways; deleting a file never deletes it on the other side.
+      <b>Move to server</b>: files are uploaded, checked and then removed from this PC.
+      Files on the server are never deleted by a sync.
+    </div>
+  </section>
+
+  <section id="settings" class="card" hidden>
+    <label class="row"><input type="checkbox" id="autostart"> Start Shelf Sync with Windows (it waits in the system tray and syncs in the background)</label>
+  </section>
+  <p id="ver" class="dim small"></p>
+</main>
+
+<dialog id="srvDlg">
+  <form method="dialog" id="srvForm">
+    <h2 id="srvTitle">Add a server</h2>
+    <p class="dim">The address you open Shelf with in a browser, and the login set on the server.</p>
+    <label>Name<input id="sName" placeholder="Home NAS (optional)"></label>
+    <label>Server address<input id="sUrl" placeholder="http://192.168.1.10:8080" required></label>
+    <label>Username<input id="sUser" placeholder="leave empty if Shelf has no login" autocomplete="username"></label>
+    <label>Password<input id="sPass" type="password" autocomplete="current-password"></label>
+    <p id="sErr" class="err"></p>
+    <div class="btns"><button value="cancel" formnovalidate>Cancel</button><button id="sOk" class="primary" value="ok">Connect</button></div>
+  </form>
+</dialog>
+
+<dialog id="pairDlg">
+  <form method="dialog" id="pairForm">
+    <h2 id="pairTitle">New sync folder</h2>
+    <label>Folder on this PC
+      <span class="inrow"><input id="pLocal" placeholder="C:\Users\you\Pictures" required><button type="button" id="pBrowse">Browse…</button></span>
+    </label>
+    <label>Server<select id="pServer"></select></label>
+    <label>Folder on the server
+      <span class="inrow"><input id="pRemote" placeholder="/PC/Pictures" required><button type="button" id="pRemoteBrowse">Browse…</button></span>
+      <span class="dim small">Created on the first sync if it does not exist.</span>
+    </label>
+    <fieldset>
+      <label class="row"><input type="radio" name="mode" value="two-way" checked> Two-way sync</label>
+      <label class="row"><input type="radio" name="mode" value="move"> Move to server, then delete from this PC</label>
+    </fieldset>
+    <label>When<select id="pInterval">
+      <option value="0">Only when I press Sync now</option>
+      <option value="15">Every 15 minutes</option>
+      <option value="60" selected>Every hour</option>
+      <option value="360">Every 6 hours</option>
+      <option value="1440">Once a day</option>
+    </select></label>
+    <p id="pErr" class="err"></p>
+    <div class="btns">
+      <button type="button" id="pRemove" class="danger" hidden>Remove</button>
+      <button type="button" id="pForget" hidden>Forget history</button>
+      <span class="grow"></span>
+      <button value="cancel" formnovalidate>Cancel</button><button id="pOk" class="primary" value="ok">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="rDlg">
+  <form method="dialog">
+    <h2>Server folder</h2>
+    <p id="rPath" class="path"></p>
+    <ul id="rList" class="list"></ul>
+    <div class="btns"><button type="button" id="rNew">New folder</button><span class="grow"></span><button value="cancel">Cancel</button><button id="rUse" class="primary" value="ok">Use this folder</button></div>
+  </form>
+</dialog>
+
+<dialog id="askDlg">
+  <form method="dialog">
+    <h2 id="askTitle"></h2>
+    <p id="askText" class="dim"></p>
+    <input id="askInput" hidden>
+    <div class="btns"><button value="cancel" formnovalidate>Cancel</button><button id="askOk" value="ok" class="primary"></button></div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

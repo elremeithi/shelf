@@ -106,6 +106,25 @@ Touch: long-press selects, swipe left/right steps through the viewer, swipe down
 - HEIC and TIFF pictures are shown through a server-made JPEG preview, as far as the bundled ffmpeg can read them.
 - There is a single account, not per-user permissions or share links.
 
+## Windows app
+
+`windows/` holds **Shelf Sync for Windows** (Windows 10 and 11, x64 and ARM64): one `ShelfSync.exe`, no installer.
+
+- Opens the server's files in a window (Microsoft Edge WebView2, part of Windows 11 and most Windows 10 PCs), signed in automatically. Next to the Shelf logo, the server's name is a dropdown to switch servers.
+- **Sync folders**: any folder on the PC with any server folder, two-way or move to server, with the same rules as the Android app. Files on the server are never deleted, transfers go in pieces and resume after drops, and downloaded files keep the server's dates.
+- Keeps syncing in the background with a tray icon (Open Shelf, Sync folders, Sync all now, Start with Windows, Quit). Closing the window leaves it running; Quit stops it.
+- Passwords and session tokens are sealed with Windows DPAPI, so only your Windows account on that PC can read them. Settings are in `%APPDATA%\ShelfSync`.
+
+The program is not code-signed, so the first start shows "Windows protected your PC": choose **More info**, then **Run anyway**.
+
+Build it on any OS with Go:
+
+```bash
+cd windows && GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui" -o ShelfSync.exe .
+```
+
+`go run .` on Linux or macOS starts the same sync engine and settings page without the window, and prints the page's address. `go test ./core/` runs the sync tests against a Shelf server built from this repository.
+
 ## Playing on a TV
 
 **In the Android app**, tap the TV button in the top bar (or in the viewer) and pick a device. While a TV is connected the button is filled in, and opening a photo, video or song plays it on the TV. The app finds and drives:

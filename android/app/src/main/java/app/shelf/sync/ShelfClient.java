@@ -342,6 +342,7 @@ public class ShelfClient {
         while (done < size) {
             if (cancel != null && cancel.cancelled()) throw new IOException("Cancelled");
             long end = Math.min(size, done + DOWNLOAD_CHUNK) - 1;
+            long before = done;
             try {
                 HttpURLConnection c = open("GET", fileUrl(path));
                 c.setRequestProperty("Range", "bytes=" + done + "-" + end);
@@ -376,7 +377,9 @@ public class ShelfClient {
                 throw e;
             } catch (IOException e) {
                 // Whatever arrived before the drop is kept; the next request starts after it.
-                if ((cancel != null && cancel.cancelled()) || ++failures > 10) throw e;
+                if (cancel != null && cancel.cancelled()) throw e;
+                if (done > before) { failures = 0; continue; } // data came through: carry on at once
+                if (++failures > 10) throw e;
                 sleep(failures);
             }
         }
