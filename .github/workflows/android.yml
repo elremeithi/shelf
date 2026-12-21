@@ -1,0 +1,69 @@
+# Publishes "Shelf for Android <versionName>" (tag android-v<versionName>) whenever main has an
+# Android versionName with no release yet: bump versionCode and versionName in
+# android/app/build.gradle and push. Run it by hand too: Actions -> android -> Run workflow.
+#
+# The APK is signed with YOUR release key, which lives only in these repository secrets
+# (Settings -> Secrets and variables -> Actions). Use the same key every time, or phones
+# refuse the update:
+#   SHELF_KEYSTORE_BASE64    the .jks file, base64 encoded
+#   SHELF_KEYSTORE_PASSWORD  its password
+#   SHELF_KEY_ALIAS          the key's alias (shelf if left out)
+#   SHELF_KEY_PASSWORD       the key's password (the keystore password if left out)
+# Without them nothing is published: an APK signed with another key wouldn't update yours.
+name: android
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KS_B64: ${{ secrets.SHELF_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          V=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" android/app/build.gradle)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "android-v$V" >/dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "Release android-v$V exists - nothing to do.";
+          elif [ -z "$KS_B64" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "::warning::Add the SHELF_KEYSTORE_* secrets (see this file) to publish the signed APK.";
+          fi
+      - if: steps.v.outputs.skip != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Build the signed APK and publish the release
+        if: steps.v.outputs.skip != 'true'
+        env:
+          V: ${{ steps.v.outputs.version }}
+          SHELF_KEYSTORE_PASSWORD: ${{ secrets.SHELF_KEYSTORE_PASSWORD }}
+          SHELF_KEY_ALIAS: ${{ secrets.SHELF_KEY_ALIAS }}
+          SHELF_KEY_PASSWORD: ${{ secrets.SHELF_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export SHELF_KEYSTORE="$RUNNER_TEMP/release.jks"
+          echo "$KS_B64" | base64 -d > "$SHELF_KEYSTORE"
+          (cd android && ./gradlew --no-daemon -q assembleRelease)
+          rm -f "$SHELF_KEYSTORE"
+          APK="shelf-android-$V.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          # check it is really signed (an unsigned build is named app-release-unsigned.apk)
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner verify --print-certs "$APK" | head -3
+          sha256sum "$APK" > SHA256SUMS
+          {
+            echo "Install \`$APK\` on the phone (allow installing from your browser or file manager)."
+            echo
+            echo "Clipboard sync with the S71 Hub: in the app, ⋮ -> Clipboard sync, then sign in with your hub user."
+          } > notes.md
+          gh release create "android-v$V" "$APK" SHA256SUMS --target "$GITHUB_SHA" --title "Shelf for Android $V" --notes-file notes.md
