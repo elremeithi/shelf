@@ -60,6 +60,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (ClipClient.signedIn(this) && ClipClient.on(this)) ClipService.sync(this); // clipboard sync, if set up
         if (!Prefs.configured(this)) {
             startActivity(new Intent(this, LoginActivity.class));
             finish();
@@ -211,6 +212,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         menu.add(0, 1, 0, "Sync folders").setIcon(R.drawable.ic_sync).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         menu.add(0, 2, 0, "Sync folders");
         menu.add(0, 3, 0, "Server and login");
+        menu.add(0, 7, 0, "Clipboard sync");
         menu.add(0, 6, 0, "Mirror whole screen");
         menu.add(0, 4, 0, "Reload");
         return true;
@@ -221,6 +223,9 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         switch (item.getItemId()) {
             case 1: case 2:
                 startActivity(new Intent(this, MainActivity.class));
+                return true;
+            case 7:
+                startActivity(new Intent(this, ClipActivity.class));
                 return true;
             case 3:
                 startActivity(new Intent(this, LoginActivity.class));

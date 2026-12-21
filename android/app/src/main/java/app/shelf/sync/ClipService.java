@@ -1,0 +1,293 @@
+package app.shelf.sync;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PersistableBundle;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Keeps the phone connected to the hub's clipboard stream while clipboard sync is on, so text,
+ * pictures and one-time codes from the PC arrive at once. It runs as a foreground service with a
+ * quiet notification (Android stops background connections otherwise).
+ */
+public class ClipService extends Service {
+    static final String TAG = "ShelfClip";
+    static final String CH_SERVICE = "clip_service", CH_CODES = "clip_codes", CH_ITEMS = "clip_items";
+    static final int ID_SERVICE = 7101;
+
+    /** What the window shows: the hub's recent items and the connection state. */
+    static final List<JSONObject> items = new ArrayList<>();
+    static volatile String state = "Not connected";
+    static volatile String you = "";
+
+    private Thread worker;
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    // ---------- starting and stopping ----------
+
+    static void sync(Context c) {
+        Intent i = new Intent(c, ClipService.class);
+        if (ClipClient.signedIn(c) && ClipClient.on(c)) {
+            try {
+                c.startForegroundService(i);
+            } catch (Exception e) {
+                Log.w(TAG, "cannot start clipboard sync now: " + e);
+            }
+        } else {
+            c.stopService(i);
+            state = ClipClient.signedIn(c) ? "Off" : "Not signed in";
+        }
+    }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        channels(this);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        Notification n = new Notification.Builder(this, CH_SERVICE)
+                .setSmallIcon(R.drawable.ic_clip)
+                .setContentTitle("Clipboard sync is on")
+                .setContentText("Copies and codes from your other devices arrive here")
+                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, ClipActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                .setOngoing(true)
+                .build();
+        if (Build.VERSION.SDK_INT >= 34) startForeground(ID_SERVICE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else startForeground(ID_SERVICE, n);
+        if (!ClipClient.signedIn(this) || !ClipClient.on(this)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (worker == null || !worker.isAlive()) {
+            worker = new Thread(this::run, "clip-stream");
+            worker.start();
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        if (worker != null) worker.interrupt();
+        state = "Off";
+        super.onDestroy();
+    }
+
+    private void run() {
+        long wait = 2000;
+        while (!Thread.currentThread().isInterrupted()) {
+            long start = System.currentTimeMillis();
+            state = "Connecting…";
+            try {
+                ClipClient.of(this).stream(this::onEvent);
+                state = "Connection dropped, trying again";
+            } catch (ClipClient.SignedOut e) {
+                ClipClient.sp(this).edit().remove("token").apply();
+                state = "Signed out by the hub";
+                post(CH_ITEMS, 7102, new Notification.Builder(this, CH_ITEMS).setSmallIcon(R.drawable.ic_clip)
+                        .setContentTitle("Clipboard sync stopped").setContentText("This phone was signed out of the hub. Open Shelf to sign in again.")
+                        .setContentIntent(PendingIntent.getActivity(this, 1, new Intent(this, ClipActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                        .setAutoCancel(true).build());
+                stopSelf();
+                return;
+            } catch (Exception e) {
+                state = "Can't reach the hub: " + e.getMessage();
+            }
+            if (Thread.currentThread().isInterrupted()) return;
+            if (System.currentTimeMillis() - start > 60_000) wait = 2000;
+            try { Thread.sleep(wait); } catch (InterruptedException e) { return; }
+            wait = Math.min(wait * 2, 60_000);
+        }
+    }
+
+    // ---------- events ----------
+
+    private void onEvent(String name, JSONObject d, JSONArray list) {
+        switch (name) {
+            case "hello":
+                ClipClient.saveRules(this, d.optJSONObject("rules"));
+                you = d.optString("you");
+                synchronized (items) {
+                    items.clear();
+                    JSONArray a = d.optJSONArray("items");
+                    for (int i = 0; a != null && i < a.length(); i++) items.add(a.optJSONObject(i));
+                }
+                state = "Connected";
+                break;
+            case "rules":
+                ClipClient.saveRules(this, d);
+                break;
+            case "delete":
+                String id = d.optString("id");
+                synchronized (items) { items.removeIf(x -> id.isEmpty() || id.equals(x.optString("id"))); }
+                break;
+            case "clip":
+                synchronized (items) {
+                    items.removeIf(x -> d.optString("id").equals(x.optString("id")));
+                    items.add(0, d);
+                    while (items.size() > 50) items.remove(items.size() - 1);
+                }
+                if (!d.optString("fromId").equals(you)) onRemote(d);
+                break;
+            default:
+        }
+    }
+
+    /** Something copied on another device. */
+    private void onRemote(JSONObject it) {
+        String from = it.optString("from", "another device");
+        String kind = it.optString("kind");
+        String id = it.optString("id");
+        if ("otp".equals(kind)) {
+            String code = it.optString("code");
+            if (ClipClient.autoCopyCodes(this) && ClipClient.receive(this)) {
+                main.post(() -> setClip(this, code, true));
+            }
+            // The code itself is the title, large, with Copy code: a "code delivered" notification.
+            Notification.Builder b = new Notification.Builder(this, CH_CODES)
+                    .setSmallIcon(R.drawable.ic_key)
+                    .setContentTitle(spaced(code))
+                    .setContentText("One-time code from " + from + (ClipClient.autoCopyCodes(this) ? " · copied" : ""))
+                    .setStyle(new Notification.BigTextStyle().bigText(it.optString("text")))
+                    .setCategory(Notification.CATEGORY_MESSAGE)
+                    .setTimeoutAfter(10 * 60_000)
+                    .setAutoCancel(true)
+                    .addAction(new Notification.Action.Builder(null, "Copy code", ClipActions.copy(this, id, code, true)).build());
+            post(CH_CODES, notifyId(id), b.build());
+            return;
+        }
+        if ("image".equals(kind)) {
+            if (ClipClient.imagesOff(this)) return;
+            onRemoteImage(it, from, id);
+            return;
+        }
+        String text = it.optString("text");
+        boolean put = ClipClient.receive(this);
+        if (put) main.post(() -> setClip(this, text, false));
+        if (ClipClient.notifyAll(this) || !put) {
+            post(CH_ITEMS, notifyId(id), new Notification.Builder(this, CH_ITEMS)
+                    .setSmallIcon(R.drawable.ic_clip)
+                    .setContentTitle(put ? "Copied from " + from : "Copied on " + from)
+                    .setContentText(text)
+                    .setStyle(new Notification.BigTextStyle().bigText(text.length() > 600 ? text.substring(0, 600) + "…" : text))
+                    .setAutoCancel(true)
+                    .addAction(new Notification.Action.Builder(null, "Copy", ClipActions.copy(this, id, text, false)).build())
+                    .build());
+        }
+    }
+
+    private void onRemoteImage(JSONObject it, String from, String id) {
+        File f;
+        try {
+            f = ClipImages.fetch(this, id);
+        } catch (Exception e) {
+            Log.w(TAG, "picture " + id + ": " + e);
+            return;
+        }
+        boolean put = ClipClient.receive(this);
+        if (put) main.post(() -> setImage(this, id));
+        if (ClipClient.notifyAll(this) || !put) {
+            Notification.Builder b = new Notification.Builder(this, CH_ITEMS)
+                    .setSmallIcon(R.drawable.ic_clip)
+                    .setContentTitle((put ? "Picture from " : "Picture copied on ") + from)
+                    .setContentText(it.optString("text"))
+                    .setAutoCancel(true)
+                    .addAction(new Notification.Action.Builder(null, "Copy picture", ClipActions.copyImage(this, id)).build());
+            if (Build.VERSION.SDK_INT >= 29) b.addAction(new Notification.Action.Builder(null, "Save", ClipActions.save(this, id)).build());
+            Bitmap bmp = ClipImages.preview(f);
+            if (bmp != null) b.setLargeIcon(bmp).setStyle(new Notification.BigPictureStyle().bigPicture(bmp));
+            post(CH_ITEMS, notifyId(id), b.build());
+        }
+    }
+
+    static String spaced(String code) {
+        if (code.length() == 6) return code.substring(0, 3) + " " + code.substring(3);
+        if (code.length() == 8) return code.substring(0, 4) + " " + code.substring(4);
+        return code;
+    }
+
+    static int notifyId(String id) { return 8000 + (id.hashCode() & 0xfff); }
+
+    private void post(String ch, int id, Notification n) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        try { nm.notify(id, n); } catch (SecurityException ignored) { /* notifications not allowed */ }
+    }
+
+    // ---------- the clipboard ----------
+
+    /** Text this app last put on the clipboard: the tile and Share don't send it straight back. */
+    static volatile String applied = "";
+
+    static void setClip(Context c, String text, boolean sensitive) {
+        ClipboardManager cm = c.getSystemService(ClipboardManager.class);
+        ClipData cd = ClipData.newPlainText(sensitive ? "One-time code" : "From S71 Hub", text);
+        if (sensitive) { // keeps the code out of the clipboard preview and keyboard suggestions
+            PersistableBundle extras = new PersistableBundle();
+            extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+            cd.getDescription().setExtras(extras);
+        }
+        applied = text;
+        cm.setPrimaryClip(cd);
+    }
+
+    static void setImage(Context c, String id) {
+        Uri u = ClipImages.uri(id);
+        ClipboardManager cm = c.getSystemService(ClipboardManager.class);
+        applied = "image:" + id;
+        cm.setPrimaryClip(ClipData.newUri(c.getContentResolver(), "Picture from S71 Hub", u));
+    }
+
+    static void channels(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel svc = new NotificationChannel(CH_SERVICE, "Clipboard sync running", NotificationManager.IMPORTANCE_MIN);
+        svc.setShowBadge(false);
+        nm.createNotificationChannel(svc);
+        NotificationChannel codes = new NotificationChannel(CH_CODES, "One-time codes from your other devices", NotificationManager.IMPORTANCE_HIGH);
+        codes.setDescription("Pops up at once with a Copy code button");
+        nm.createNotificationChannel(codes);
+        nm.createNotificationChannel(new NotificationChannel(CH_ITEMS, "Copies from your other devices", NotificationManager.IMPORTANCE_LOW));
+    }
+
+    static void saveBytes(File f, byte[] b) throws java.io.IOException {
+        File tmp = new File(f.getPath() + ".tmp");
+        try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(b); }
+        if (!tmp.renameTo(f)) throw new java.io.IOException("cannot save " + f);
+    }
+
+    static Bitmap decode(File f, int max) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getPath(), o);
+        int s = 1;
+        while (o.outWidth / s > max || o.outHeight / s > max) s *= 2;
+        BitmapFactory.Options d = new BitmapFactory.Options();
+        d.inSampleSize = s;
+        return BitmapFactory.decodeFile(f.getPath(), d);
+    }
+}

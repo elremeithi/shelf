@@ -1,0 +1,322 @@
+package app.shelf.sync;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.StatusBarManager;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.Icon;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Clipboard sync with the S71 Hub: sign-in, this phone's choices, and recent items. */
+public class ClipActivity extends Activity {
+    private LinearLayout page;
+    private TextView status;
+    private LinearLayout recent;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private String shown = "";
+    private boolean needCode;
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (status != null) status.setText(ClipService.state);
+            drawRecent(false);
+            h.postDelayed(this, 2000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        setTitle("Clipboard sync");
+        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        draw();
+    }
+
+    @Override
+    public boolean onNavigateUp() { finish(); return true; }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        draw(); // notification access or battery may have changed in Settings
+        h.post(tick);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        h.removeCallbacks(tick);
+    }
+
+    private void draw() {
+        page = Ui.page(this);
+        recent = null;
+        status = null;
+        shown = "";
+        if (ClipClient.signedIn(this)) drawSignedIn();
+        else drawSignIn();
+    }
+
+    // ---------- sign-in ----------
+
+    private void drawSignIn() {
+        Ui.add(page, Ui.text(this, "Copy on your PC, paste on your phone, and the other way round. One-time codes from your messages pop up on your PC with a Copy button.", 15, R.color.dim, false), 8);
+        Prefs.Server s = Prefs.current(this);
+        String hubGuess = ClipClient.hub(this).isEmpty() && s != null ? ClipClient.hubFromShelf(s.url) : ClipClient.hub(this);
+        EditText hub = Ui.input(this, "hub.example.com", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        hub.setText(hubGuess);
+        EditText user = Ui.input(this, "Hub user");
+        user.setText(s != null && !s.user.isEmpty() ? s.user : "admin");
+        EditText pass = Ui.input(this, "Hub password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        if (s != null) pass.setText(s.pass); // Shelf through the hub signs in with the same user
+        EditText code = Ui.input(this, "Code from your authenticator app", InputType.TYPE_CLASS_NUMBER);
+        EditText device = Ui.input(this, "Show this phone as");
+        device.setText(ClipClient.sp(this).getString("device", Build.MANUFACTURER.substring(0, 1).toUpperCase() + Build.MANUFACTURER.substring(1) + " " + Build.MODEL + " (Shelf)"));
+        Ui.add(page, Ui.text(this, "S71 Hub address", 13, R.color.dim, true), 20);
+        Ui.add(page, hub, 6);
+        Ui.add(page, Ui.text(this, "Hub sign-in", 13, R.color.dim, true), 18);
+        Ui.add(page, user, 6);
+        Ui.add(page, pass, 8);
+        TextView codeLabel = Ui.text(this, "Two-step sign-in is on", 13, R.color.dim, true);
+        Ui.add(page, codeLabel, 18);
+        Ui.add(page, code, 6);
+        codeLabel.setVisibility(needCode ? View.VISIBLE : View.GONE);
+        code.setVisibility(needCode ? View.VISIBLE : View.GONE);
+        Ui.add(page, Ui.text(this, "Show this phone as", 13, R.color.dim, true), 18);
+        Ui.add(page, device, 6);
+        TextView err = Ui.text(this, "", 14, R.color.danger, false);
+        Ui.add(page, err, 12);
+        Button go = Ui.button(this, "Sign in", true);
+        Ui.add(page, go, 12);
+        Ui.add(page, Ui.text(this, "This phone gets its own sign-in, listed under Settings → Signed-in devices on the hub, where you can sign it out at any time.", 13, R.color.dim, false), 18);
+        go.setOnClickListener(v -> {
+            go.setEnabled(false);
+            go.setText("Signing in…");
+            err.setText("");
+            String hu = hub.getText().toString(), us = user.getText().toString().trim(), pw = pass.getText().toString(),
+                    co = code.getText().toString().trim(), dev = device.getText().toString().trim();
+            Ui.IO.execute(() -> {
+                String fail = null;
+                try {
+                    String url = ClipClient.normalize(hu);
+                    String tok = ClipClient.login(url, us, pw, co, dev.isEmpty() ? Build.MODEL : dev);
+                    ClipClient.sp(this).edit().putString("hub", url).putString("token", tok).putString("device", dev).putBoolean("on", true).apply();
+                } catch (ClipClient.NeedCode e) {
+                    if (!needCode) { needCode = true; runOnUiThread(() -> { codeLabel.setVisibility(View.VISIBLE); code.setVisibility(View.VISIBLE); code.requestFocus(); go.setEnabled(true); go.setText("Sign in"); }); return; }
+                    fail = e.getMessage();
+                } catch (Exception e) {
+                    fail = e.getMessage() == null ? e.toString() : e.getMessage();
+                }
+                String f = fail;
+                runOnUiThread(() -> {
+                    if (f != null) { err.setText(f); go.setEnabled(true); go.setText("Sign in"); return; }
+                    needCode = false;
+                    ClipService.sync(this);
+                    draw();
+                });
+            });
+        });
+    }
+
+    // ---------- signed in ----------
+
+    private void drawSignedIn() {
+        LinearLayout top = Ui.card(this);
+        top.addView(Ui.text(this, "Signed in to " + Uri.parse(ClipClient.hub(this)).getHost() + " as " + ClipClient.sp(this).getString("device", "this phone"), 14, R.color.dim, false));
+        status = Ui.text(this, ClipService.state, 16, R.color.text, true);
+        Ui.add(top, status, 6);
+        Ui.add(page, top, 8);
+
+        LinearLayout send = Ui.row(this);
+        Button now = Ui.button(this, "Send my clipboard", true);
+        now.setOnClickListener(v -> startActivity(new Intent(this, ClipSendActivity.class)));
+        send.addView(now, Ui.weight(this, 0));
+        Ui.add(page, send, 12);
+        Ui.add(page, Ui.text(this, "Android lets apps read the clipboard only while they're open. To send something you copied, tap above, use the \"Send clipboard\" tile in Quick Settings, or Share → Send to my PC. Screenshots too.", 13, R.color.dim, false), 8);
+        if (Build.VERSION.SDK_INT >= 33) {
+            Button tile = Ui.button(this, "Add the Quick Settings tile", false);
+            tile.setOnClickListener(v -> getSystemService(StatusBarManager.class).requestAddTileService(new ComponentName(this, ClipTile.class),
+                    "Send clipboard", Icon.createWithResource(this, R.drawable.ic_clip), getMainExecutor(), r -> { }));
+            Ui.add(page, tile, 8);
+        }
+
+        Ui.add(page, Ui.text(this, "This phone", 13, R.color.dim, true), 22);
+        toggle("on", true, "Clipboard sync", "Off: nothing is sent or received, and the background connection stops.");
+        toggle("receive", true, "Receive from my other devices", "Text and pictures copied on your PC go on this phone's clipboard, ready to paste.");
+        toggle("sendCodes", true, "Send codes from my notifications", "Text messages and app alerts with a one-time code are sent to your PC at once. Nothing else from your notifications leaves the phone.");
+        toggle("autoCopyCodes", false, "Copy codes from my PC straight away", "Off: they pop up with a Copy code button.");
+        toggle("notifyAll", false, "Notify for everything", "Off: only codes pop up; text and pictures arrive quietly.");
+
+        boolean listen = listenerAllowed();
+        if (ClipClient.sendCodes(this) && !listen) {
+            LinearLayout warn = Ui.card(this);
+            warn.addView(Ui.text(this, "To send codes from your messages, allow notification access for Shelf. On Android 13 and later, for an app not installed from the Play Store, first open Shelf's App info, tap ⋮ and \"Allow restricted settings\".", 14, R.color.text, false));
+            Button allow = Ui.button(this, "Allow notification access", true);
+            allow.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+            Ui.add(warn, allow, 10);
+            Button info = Ui.button(this, "Open App info", false);
+            info.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+            Ui.add(warn, info, 8);
+            Ui.add(page, warn, 12);
+        }
+        PowerManager pm = getSystemService(PowerManager.class);
+        if (!pm.isIgnoringBatteryOptimizations(getPackageName())) {
+            LinearLayout warn = Ui.card(this);
+            warn.addView(Ui.text(this, "Android may pause the connection to save battery, so copies from your PC arrive late. Let Shelf run in the background to keep it instant.", 14, R.color.text, false));
+            Button allow = Ui.button(this, "Let it run in the background", false);
+            allow.setOnClickListener(v -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) {
+                    startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                }
+            });
+            Ui.add(warn, allow, 10);
+            Ui.add(page, warn, 12);
+        }
+
+        Ui.add(page, Ui.text(this, "Recent", 13, R.color.dim, true), 22);
+        recent = Ui.column(this);
+        Ui.add(page, recent, 6);
+        drawRecent(true);
+
+        Button out = Ui.button(this, "Sign out of the hub", false);
+        out.setOnClickListener(v -> {
+            ClipClient c = ClipClient.of(this);
+            Ui.IO.execute(() -> { try { c.logout(); } catch (Exception ignored) { } });
+            ClipClient.sp(this).edit().remove("token").apply();
+            ClipService.sync(this);
+            synchronized (ClipService.items) { ClipService.items.clear(); }
+            draw();
+        });
+        Ui.add(page, out, 24);
+    }
+
+    private boolean listenerAllowed() {
+        String flat = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+        return flat != null && flat.contains(new ComponentName(this, CodeListener.class).flattenToString());
+    }
+
+    private void toggle(String key, boolean def, String title, String desc) {
+        LinearLayout row = Ui.row(this);
+        LinearLayout txt = Ui.column(this);
+        txt.addView(Ui.text(this, title, 16, R.color.text, false));
+        txt.addView(Ui.text(this, desc, 13, R.color.dim, false));
+        row.addView(txt, Ui.weight(this, 0));
+        Switch sw = new Switch(this);
+        sw.setChecked(ClipClient.sp(this).getBoolean(key, def));
+        sw.setContentDescription(title);
+        sw.setOnCheckedChangeListener((v, on) -> {
+            ClipClient.sp(this).edit().putBoolean(key, on).apply();
+            if (key.equals("on")) ClipService.sync(this);
+            if (key.equals("sendCodes")) draw();
+        });
+        row.addView(sw);
+        row.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        Ui.add(page, row, 4);
+    }
+
+    /** The hub's recent items, redrawn only when they change. */
+    private void drawRecent(boolean force) {
+        if (recent == null) return;
+        List<JSONObject> list;
+        synchronized (ClipService.items) { list = new ArrayList<>(ClipService.items); }
+        StringBuilder key = new StringBuilder();
+        for (JSONObject it : list) key.append(it.optString("id")).append(',');
+        if (!force && key.toString().equals(shown)) return;
+        shown = key.toString();
+        recent.removeAllViews();
+        if (list.isEmpty()) {
+            recent.addView(Ui.text(this, ClipService.state.equals("Connected") ? "Nothing yet. Copy something on your PC." : "Shown once connected.", 14, R.color.dim, false));
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (JSONObject it : list) {
+            String kind = it.optString("kind"), id = it.optString("id");
+            LinearLayout card = Ui.card(this);
+            if ("otp".equals(kind)) card.addView(Ui.text(this, ClipService.spaced(it.optString("code")), 24, R.color.text, true));
+            if ("image".equals(kind)) {
+                ImageView iv = new ImageView(this);
+                iv.setAdjustViewBounds(true);
+                iv.setMaxHeight(Ui.dp(this, 220));
+                card.addView(iv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                Ui.IO.execute(() -> {
+                    try {
+                        android.graphics.Bitmap bmp = ClipImages.preview(ClipImages.fetch(this, id));
+                        if (bmp != null) runOnUiThread(() -> iv.setImageBitmap(bmp));
+                    } catch (Exception ignored) { }
+                });
+            }
+            String text = it.optString("text");
+            TextView t = Ui.text(this, text.length() > 300 ? text.substring(0, 300) + "…" : text, "otp".equals(kind) || "image".equals(kind) ? 13 : 15,
+                    "otp".equals(kind) || "image".equals(kind) ? R.color.dim : R.color.text, false);
+            Ui.add(card, t, 4);
+            boolean mine = it.optString("fromId").equals(ClipService.you);
+            Ui.add(card, Ui.text(this, (mine ? "From this phone" : "From " + it.optString("from")) + " · " + Ui.ago(parse(it.optString("at"), now)), 12, R.color.dim, false), 4);
+            LinearLayout acts = Ui.row(this);
+            Button copy = Ui.button(this, "otp".equals(kind) ? "Copy code" : "image".equals(kind) ? "Copy picture" : "Copy", "otp".equals(kind));
+            copy.setOnClickListener(v -> {
+                if ("image".equals(kind)) {
+                    Ui.IO.execute(() -> {
+                        try {
+                            ClipImages.fetch(this, id);
+                            runOnUiThread(() -> { ClipService.setImage(this, id); toast("Picture copied"); });
+                        } catch (Exception e) { runOnUiThread(() -> toast(e.getMessage())); }
+                    });
+                    return;
+                }
+                ClipService.setClip(this, "otp".equals(kind) ? it.optString("code") : text, "otp".equals(kind));
+                toast("Copied");
+            });
+            acts.addView(copy, Ui.weight(this, 0));
+            if ("image".equals(kind) && Build.VERSION.SDK_INT >= 29) {
+                Button save = Ui.button(this, "Save", false);
+                save.setOnClickListener(v -> Ui.IO.execute(() -> {
+                    try {
+                        ClipActions.saveToPictures(this, ClipImages.fetch(this, id));
+                        runOnUiThread(() -> toast("Saved to Pictures/S71 Hub"));
+                    } catch (Exception e) { runOnUiThread(() -> toast(e.getMessage())); }
+                }));
+                acts.addView(save, Ui.weight(this, 8));
+            }
+            Ui.add(card, acts, 10);
+            Ui.add(recent, card, 8);
+        }
+    }
+
+    private void toast(String m) {
+        if (Build.VERSION.SDK_INT < 33 || !"Copied".equals(m) && !"Picture copied".equals(m)) Toast.makeText(this, m, Toast.LENGTH_SHORT).show();
+    }
+
+    private static long parse(String iso, long fallback) {
+        try {
+            return java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli();
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+}

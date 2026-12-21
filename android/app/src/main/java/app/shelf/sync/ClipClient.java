@@ -1,0 +1,249 @@
+package app.shelf.sync;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The phone's side of the S71 Hub's clipboard sync: its own sign-in to the hub (a token the
+ * hub lists under Settings → Signed-in devices), sending, and the hub's live stream.
+ */
+final class ClipClient {
+    static final int MAX_IMAGE = 25 << 20;
+
+    /** Two-step sign-in is on: the code from the authenticator app is needed. */
+    static final class NeedCode extends IOException { NeedCode(String m) { super(m); } }
+
+    /** The hub no longer knows this phone's sign-in (signed out under the hub's Settings). */
+    static final class SignedOut extends IOException { SignedOut() { super("This phone was signed out of the hub"); } }
+
+    // ---------- settings ----------
+
+    static SharedPreferences sp(Context c) { return c.getSharedPreferences("clip", Context.MODE_PRIVATE); }
+
+    static String hub(Context c) { return sp(c).getString("hub", ""); }
+    static String token(Context c) { return sp(c).getString("token", ""); }
+    static boolean signedIn(Context c) { return !token(c).isEmpty() && !hub(c).isEmpty(); }
+    static boolean on(Context c) { return sp(c).getBoolean("on", true); }
+    /** Put what other devices copy on this phone's clipboard. */
+    static boolean receive(Context c) { return sp(c).getBoolean("receive", true); }
+    /** Send codes found in this phone's notifications. */
+    static boolean sendCodes(Context c) { return sp(c).getBoolean("sendCodes", true); }
+    static boolean notifyAll(Context c) { return sp(c).getBoolean("notifyAll", false); }
+    static boolean autoCopyCodes(Context c) { return sp(c).getBoolean("autoCopyCodes", false); }
+
+    /** The hub's rules, as last received: [keywords, block, imagesOff]. */
+    static List<String> keywords(Context c) { return list(sp(c).getString("keywords", "[]")); }
+    static List<String> block(Context c) { return list(sp(c).getString("block", "[]")); }
+    static boolean imagesOff(Context c) { return sp(c).getBoolean("imagesOff", false); }
+
+    static void saveRules(Context c, JSONObject r) {
+        if (r == null) return;
+        sp(c).edit()
+                .putString("keywords", String.valueOf(r.optJSONArray("keywords") == null ? new JSONArray() : r.optJSONArray("keywords")))
+                .putString("block", String.valueOf(r.optJSONArray("block") == null ? new JSONArray() : r.optJSONArray("block")))
+                .putBoolean("hubOff", r.optBoolean("off"))
+                .putBoolean("imagesOff", r.optBoolean("imagesOff"))
+                .apply();
+    }
+
+    private static List<String> list(String json) {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(json);
+            for (int i = 0; i < a.length(); i++) out.add(a.optString(i));
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** The hub's address for a Shelf server reached through the hub: https://hub/app/shelf → https://hub. */
+    static String hubFromShelf(String url) {
+        if (url == null) return "";
+        String u = url.trim().replaceAll("/+$", "");
+        int i = u.indexOf("/app/");
+        return i > 0 ? u.substring(0, i) : u;
+    }
+
+    static String normalize(String hub) throws IOException {
+        String h = hub.trim().replaceAll("/+$", "");
+        if (h.isEmpty()) throw new IOException("Enter the hub's address");
+        if (!h.startsWith("http://") && !h.startsWith("https://")) h = "https://" + h;
+        return h;
+    }
+
+    // ---------- requests ----------
+
+    private final String hub, token;
+
+    ClipClient(String hub, String token) { this.hub = hub; this.token = token; }
+
+    static ClipClient of(Context c) { return new ClipClient(hub(c), token(c)); }
+
+    /** Signs this phone in to the hub and returns its token. */
+    static String login(String hub, String user, String pass, String code, String device) throws IOException {
+        HttpURLConnection con = open(hub + "/api/app/login", "POST", null);
+        try {
+            JSONObject in = new JSONObject().put("user", user).put("password", pass).put("code", code).put("device", device);
+            write(con, in.toString().getBytes(StandardCharsets.UTF_8), "application/json");
+            int st = con.getResponseCode();
+            JSONObject out = json(con, st);
+            if (st != 200) {
+                if (out.optBoolean("needCode")) throw new NeedCode("Enter the code from your authenticator app");
+                if (st == 404) throw new IOException("This address is not an S71 Hub, or the hub is too old for clipboard sync");
+                throw new IOException(out.optString("error", "The hub answered HTTP " + st));
+            }
+            String tok = out.optString("token");
+            if (tok.length() != 64) throw new IOException("This address is not an S71 Hub");
+            return tok;
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("Cannot reach the hub at " + hub);
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    JSONObject send(String text, String source, String kind) throws IOException {
+        try {
+            JSONObject in = new JSONObject().put("text", text).put("source", source);
+            if (kind != null) in.put("kind", kind);
+            return call("POST", "/api/clip", in.toString().getBytes(StandardCharsets.UTF_8), "application/json");
+        } catch (org.json.JSONException e) {
+            throw new IOException(e);
+        }
+    }
+
+    JSONObject sendImage(byte[] data, String source) throws IOException {
+        return call("POST", "/api/clip/image?source=" + URLEncoder.encode(source, "UTF-8"), data, "application/octet-stream");
+    }
+
+    JSONObject list() throws IOException { return call("GET", "/api/clip", null, null); }
+
+    void logout() throws IOException { call("POST", "/api/app/logout", new byte[0], "application/json"); }
+
+    byte[] image(String id) throws IOException {
+        HttpURLConnection con = open(hub + "/api/clip/image/" + URLEncoder.encode(id, "UTF-8"), "GET", token);
+        try {
+            int st = con.getResponseCode();
+            if (st == 401) throw new SignedOut();
+            if (st == 404) throw new IOException("That picture has expired");
+            if (st != 200) throw new IOException("The hub answered HTTP " + st);
+            return readAll(con.getInputStream(), MAX_IMAGE + 1);
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    private JSONObject call(String method, String path, byte[] body, String type) throws IOException {
+        HttpURLConnection con = open(hub + path, method, token);
+        try {
+            if (body != null) write(con, body, type);
+            int st = con.getResponseCode();
+            if (st == 401) throw new SignedOut();
+            JSONObject out = json(con, st);
+            if (st != 200) throw new IOException(out.optString("error", "The hub answered HTTP " + st));
+            return out;
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    /** One event from the live stream. */
+    interface Events { void on(String name, JSONObject data, JSONArray list); }
+
+    /**
+     * Listens until the connection drops or the thread is interrupted. The hub sends a ping every
+     * 25 seconds, so a silent minute means the connection is gone.
+     */
+    void stream(Events ev) throws IOException {
+        HttpURLConnection con = open(hub + "/api/clip/stream", "GET", token);
+        con.setReadTimeout(70_000);
+        con.setRequestProperty("Accept", "text/event-stream");
+        try {
+            int st = con.getResponseCode();
+            if (st == 401) throw new SignedOut();
+            if (st != 200) throw new IOException(json(con, st).optString("error", "The hub answered HTTP " + st));
+            BufferedReader r = new BufferedReader(new InputStreamReader(con.getInputStream(), StandardCharsets.UTF_8));
+            String name = "", line;
+            StringBuilder data = new StringBuilder();
+            while ((line = r.readLine()) != null) {
+                if (Thread.currentThread().isInterrupted()) return;
+                if (line.isEmpty()) {
+                    if (!name.isEmpty() && data.length() > 0) {
+                        String d = data.toString().trim();
+                        try {
+                            if (d.startsWith("[")) ev.on(name, null, new JSONArray(d));
+                            else ev.on(name, new JSONObject(d), null);
+                        } catch (Exception ignored) { }
+                    }
+                    name = "";
+                    data.setLength(0);
+                } else if (line.startsWith("event:")) {
+                    name = line.substring(6).trim();
+                } else if (line.startsWith("data:")) {
+                    data.append(line.substring(5));
+                }
+            }
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    // ---------- plumbing ----------
+
+    private static HttpURLConnection open(String url, String method, String token) throws IOException {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        con.setRequestMethod(method);
+        con.setConnectTimeout(15_000);
+        con.setReadTimeout(120_000);
+        con.setRequestProperty("X-S71", "1");
+        if (token != null && !token.isEmpty()) con.setRequestProperty("Authorization", "Bearer " + token);
+        return con;
+    }
+
+    private static void write(HttpURLConnection con, byte[] body, String type) throws IOException {
+        con.setDoOutput(true);
+        con.setRequestProperty("Content-Type", type);
+        con.setFixedLengthStreamingMode(body.length);
+        try (OutputStream o = con.getOutputStream()) { o.write(body); }
+    }
+
+    private static JSONObject json(HttpURLConnection con, int st) {
+        try {
+            InputStream in = st >= 400 ? con.getErrorStream() : con.getInputStream();
+            if (in == null) return new JSONObject();
+            return new JSONObject(new String(readAll(in, 1 << 20), StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    static byte[] readAll(InputStream in, int max) throws IOException {
+        try (InputStream i = in) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[64 << 10];
+            int n;
+            while ((n = i.read(buf)) > 0) {
+                b.write(buf, 0, n);
+                if (b.size() > max) throw new IOException("The picture is too big (over 25 MB)");
+            }
+            return b.toByteArray();
+        }
+    }
+}

@@ -54,6 +54,15 @@ Updates show up in the Docker tab like any other container. The **Auto Update Ap
 
 Files on the server are never deleted by the app.
 
+### Clipboard sync with the S71 Hub
+
+When Shelf runs behind an [S71 Hub](https://github.com/elremeithi/s71-hub), the app also syncs the clipboard with your PC (⋮ → **Clipboard sync**, then sign in with your hub user; this phone gets its own sign-in, listed under the hub's Settings).
+
+- **From the PC:** text and pictures copied on the PC go on the phone's clipboard. A one-time code pops up at once with a **Copy code** button (or is copied straight away, if you choose).
+- **Codes from your messages:** with notification access allowed, a text message or app alert that carries a one-time code is sent to the PC at once. Only notifications with a code leave the phone, checked the same way as on the hub (same keywords and rules). On Android 13 and later, for an app not installed from the Play Store, first allow restricted settings in Shelf's App info.
+- **To the PC:** Android lets apps read the clipboard only while they're open, so send with the **Send clipboard** tile in Quick Settings, Share → **Send to my PC** (text or a screenshot), or **Send my clipboard** in the app.
+- A quiet notification shows while the live connection runs. Allow Shelf to run in the background (the app offers it) so nothing arrives late.
+
 Build it with JDK 17+ and the Android SDK (platform 35):
 
 ```bash
