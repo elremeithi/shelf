@@ -98,7 +98,7 @@ final class ClipClient {
     static String login(String hub, String user, String pass, String code, String device) throws IOException {
         HttpURLConnection con = open(hub + "/api/app/login", "POST", null);
         try {
-            JSONObject in = new JSONObject().put("user", user).put("password", pass).put("code", code).put("device", device);
+            JSONObject in = new JSONObject().put("user", user).put("password", pass).put("code", code).put("device", device).put("kind", "android");
             write(con, in.toString().getBytes(StandardCharsets.UTF_8), "application/json");
             int st = con.getResponseCode();
             JSONObject out = json(con, st);
