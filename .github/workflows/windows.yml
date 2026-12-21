@@ -1,0 +1,50 @@
+# Publishes "Shelf Sync for Windows <version>" (tag windows-v<version>) whenever main has a
+# version in windows/version.go with no release yet: raise it and push. Run it by hand too:
+# Actions -> windows -> Run workflow. x64 and ARM64; not code-signed (SmartScreen warns once).
+name: windows
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          V=$(sed -n 's/^const version = "\(.*\)"/\1/p' windows/version.go)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "windows-v$V" >/dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "Release windows-v$V exists - nothing to do."; fi
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: windows/go.sum
+      - name: Test
+        run: cd windows && go vet ./core && go test -race ./core && GOOS=windows go vet .
+      - name: Build and publish
+        if: steps.v.outputs.skip != 'true'
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd windows
+          for a in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=windows GOARCH=$a go build -trimpath -ldflags="-s -w -H windowsgui" -o "../ShelfSync-$V-${a/amd64/x64}.exe" .
+          done
+          cd ..
+          sha256sum ShelfSync-*.exe > SHA256SUMS
+          {
+            echo "Shelf Sync for Windows 10 and 11. One file, no installer: \`ShelfSync-$V-x64.exe\` for most PCs, \`ShelfSync-$V-arm64.exe\` for ARM (Snapdragon) PCs."
+            echo
+            echo "It isn't code-signed, so the first start shows \"Windows protected your PC\": choose **More info**, then **Run anyway**."
+          } > notes.md
+          gh release create "windows-v$V" ShelfSync-*.exe SHA256SUMS --target "$GITHUB_SHA" --title "Shelf Sync for Windows $V" --notes-file notes.md
