@@ -85,6 +85,10 @@ public class ClipService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        // Makes sure the code listener is connected (Android sometimes drops it after an update).
+        try {
+            android.service.notification.NotificationListenerService.requestRebind(new android.content.ComponentName(this, CodeListener.class));
+        } catch (Exception ignored) { /* not allowed yet */ }
         if (worker == null || !worker.isAlive()) {
             worker = new Thread(this::run, "clip-stream");
             worker.start();

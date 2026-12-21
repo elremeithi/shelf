@@ -1,10 +1,10 @@
 package app.shelf.sync;
 
 import android.app.Notification;
+import android.content.ComponentName;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
-import android.util.Log;
 
 /**
  * Reads new notifications (text messages, bank and app sign-in alerts) for one-time codes and
@@ -12,32 +12,19 @@ import android.util.Log;
  * never leave the phone. It runs only after you allow notification access for Shelf.
  */
 public class CodeListener extends NotificationListenerService {
-    private static String lastCode = "";
-    private static long lastAt;
-
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || getPackageName().equals(sbn.getPackageName())) return;
-        if (!ClipClient.signedIn(this) || !ClipClient.on(this) || !ClipClient.sendCodes(this)) return;
         Notification n = sbn.getNotification();
         if (n == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
         String text = textOf(n);
-        if (text.isEmpty()) return;
-        String code = Otp.detect(text, ClipClient.keywords(this));
-        if (code.isEmpty() || Otp.blocked(text, ClipClient.block(this))) return;
-        synchronized (CodeListener.class) {
-            // The same code again (an update of the same notification, or SMS app plus its bubble).
-            if (code.equals(lastCode) && System.currentTimeMillis() - lastAt < 120_000) return;
-            lastCode = code;
-            lastAt = System.currentTimeMillis();
-        }
-        Ui.IO.execute(() -> {
-            try {
-                ClipClient.of(this).send(text, "notification", "otp");
-            } catch (Exception e) {
-                Log.w(ClipService.TAG, "sending a code: " + e);
-            }
-        });
+        if (!text.isEmpty()) CodeSender.offer(this, text, "notification");
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        // Android can unbind a listener (after an update, or to save memory): ask to come back.
+        requestRebind(new ComponentName(this, CodeListener.class));
     }
 
     /** The notification's title and text, as one message. */

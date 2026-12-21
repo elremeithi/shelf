@@ -60,6 +60,12 @@ public class ClipActivity extends Activity {
     public boolean onNavigateUp() { finish(); return true; }
 
     @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == 2) draw();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         draw(); // notification access or battery may have changed in Settings
@@ -167,14 +173,25 @@ public class ClipActivity extends Activity {
         Ui.add(page, Ui.text(this, "This phone", 13, R.color.dim, true), 22);
         toggle("on", true, "Clipboard sync", "Off: nothing is sent or received, and the background connection stops.");
         toggle("receive", true, "Receive from my other devices", "Text and pictures copied on your PC go on this phone's clipboard, ready to paste.");
-        toggle("sendCodes", true, "Send codes from my notifications", "Text messages and app alerts with a one-time code are sent to your PC at once. Nothing else from your notifications leaves the phone.");
+        toggle("sendCodes", true, "Send codes to my PC", "A text message or app alert with a one-time code goes to your PC the moment it arrives, with no tap here. Nothing else leaves the phone.");
         toggle("autoCopyCodes", false, "Copy codes from my PC straight away", "Off: they pop up with a Copy code button.");
         toggle("notifyAll", false, "Notify for everything", "Off: only codes pop up; text and pictures arrive quietly.");
 
         boolean listen = listenerAllowed();
+        boolean sms = !getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+                || checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED;
+        if (ClipClient.sendCodes(this) && !sms) {
+            LinearLayout warn = Ui.card(this);
+            warn.addView(Ui.text(this, "Let Shelf see incoming text messages, so a code goes to your PC the moment it arrives, with no tap. Only messages with a code are sent, and none are stored. This also works when Android hides codes in notifications (Android 15 and later).", 14, R.color.text, false));
+            Button allow = Ui.button(this, "Allow text messages", true);
+            allow.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS}, 2));
+            Ui.add(warn, allow, 10);
+            Ui.add(warn, Ui.text(this, "If Android says the setting is restricted: App info → ⋮ → Allow restricted settings, then try again.", 13, R.color.dim, false), 8);
+            Ui.add(page, warn, 12);
+        }
         if (ClipClient.sendCodes(this) && !listen) {
             LinearLayout warn = Ui.card(this);
-            warn.addView(Ui.text(this, "To send codes from your messages, allow notification access for Shelf. On Android 13 and later, for an app not installed from the Play Store, first open Shelf's App info, tap ⋮ and \"Allow restricted settings\".", 14, R.color.text, false));
+            warn.addView(Ui.text(this, "To send codes from app alerts (banks, sign-in apps) and from messaging apps, allow notification access for Shelf. On Android 13 and later, for an app not installed from the Play Store, first open Shelf's App info, tap ⋮ and \"Allow restricted settings\".", 14, R.color.text, false));
             Button allow = Ui.button(this, "Allow notification access", true);
             allow.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
             Ui.add(warn, allow, 10);
