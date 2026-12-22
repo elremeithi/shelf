@@ -42,6 +42,9 @@ final class Unlocker {
 
     static boolean setUp(Context c) { return !keyId(c).isEmpty() && hasKey(); }
 
+    /** Set up before the relay came in: no shared key, so it can't use the relay. */
+    static boolean needsRedo(Context c) { return setUp(c) && sp(c).getString("seal", "").isEmpty(); }
+
     /** The address to try when the usual one is cut off: the hub at home or over a VPN. */
     static String alt(Context c) { return sp(c).getString("unlockAlt", ""); }
 
@@ -88,7 +91,7 @@ final class Unlocker {
             ks.load(null);
             ks.deleteEntry(ALIAS);
         } catch (Exception ignored) { }
-        sp(c).edit().remove("unlockKey").apply();
+        sp(c).edit().remove("unlockKey").remove("seal").apply();
     }
 
     /** A signature ready to use once the person has confirmed it's them. */
@@ -113,7 +116,7 @@ final class Unlocker {
             JSONObject out = post(ClipClient.hub(c) + "/api/app/unlock-key", new JSONObject().put("pub", pub).put("code", code), ClipClient.token(c), 20_000);
             String id = out.optString("id");
             if (id.isEmpty()) throw new IOException("The hub didn't take the key");
-            sp(c).edit().putString("unlockKey", id).apply();
+            sp(c).edit().putString("unlockKey", id).putString("seal", out.optString("seal")).putString("relay", out.optString("relay")).apply();
             return id;
         } catch (org.json.JSONException e) {
             throw new IOException(e);
@@ -122,7 +125,7 @@ final class Unlocker {
 
     /** The hub's answer to "are you locked?", from the first address that answers. */
     static final class State {
-        String base;
+        String base; // null: through the relay
         boolean active;
         String nonce;
         long since;
@@ -160,11 +163,26 @@ final class Unlocker {
                 last = new IOException("Can't reach the hub at " + base);
             }
         }
+        if (Relay.on(c)) {
+            Relay.Answer a = Relay.call(c, "challenge", null, 60_000);
+            if (a.status != 200) throw new IOException(a.error());
+            State s = new State();
+            s.active = a.body.optBoolean("active");
+            s.nonce = a.body.optString("nonce");
+            s.since = a.body.optLong("since");
+            return s;
+        }
         throw last;
     }
 
     static void unlock(Context c, State s, byte[] sig, String code, boolean restore) throws IOException {
         try {
+            if (s.base == null) {
+                Relay.Answer a = Relay.call(c, "unlock", new JSONObject().put("nonce", s.nonce)
+                        .put("sig", Base64.encodeToString(sig, Base64.NO_WRAP)).put("code", code).put("restore", restore), 60_000);
+                if (a.status != 200) throw new IOException(a.error());
+                return;
+            }
             post(s.base + "/api/panic/remote-unlock", new JSONObject().put("key", keyId(c)).put("nonce", s.nonce)
                     .put("sig", Base64.encodeToString(sig, Base64.NO_WRAP)).put("code", code).put("restore", restore), null, 30_000);
         } catch (org.json.JSONException e) {
@@ -172,7 +190,26 @@ final class Unlocker {
         }
     }
 
-    private static JSONObject post(String url, JSONObject body, String token, int timeout) throws IOException {
+    static JSONObject get(String url, String token) throws IOException {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            con.setConnectTimeout(10_000);
+            con.setReadTimeout(20_000);
+            con.setRequestProperty("X-S71", "1");
+            if (token != null && !token.isEmpty()) con.setRequestProperty("Authorization", "Bearer " + token);
+            int st = con.getResponseCode();
+            if (st != 200) throw new IOException("The hub answered HTTP " + st);
+            return new JSONObject(read(con.getInputStream()));
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("Can't reach the hub");
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    static JSONObject post(String url, JSONObject body, String token, int timeout) throws IOException {
         HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         try {
             con.setRequestMethod("POST");

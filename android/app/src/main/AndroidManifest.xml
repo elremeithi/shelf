@@ -48,6 +48,9 @@
         <activity android:name=".PairActivity" android:windowSoftInputMode="adjustResize" />
 
         <!-- Clipboard sync with the S71 Hub. -->
+        <activity android:name=".PromptActivity" android:label="Hub prompt" android:launchMode="singleTop"
+            android:excludeFromRecents="true" android:taskAffinity="app.shelf.sync.prompt" />
+        <receiver android:name=".PromptReceiver" android:exported="false" />
         <activity android:name=".UnlockActivity" android:label="Unlock the server"
             android:parentActivityName=".ClipActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ClipActivity" android:label="Clipboard sync"

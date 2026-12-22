@@ -131,6 +131,19 @@ public class ClipService extends Service {
                 return;
             } catch (Exception e) {
                 state = "Can't reach the hub: " + e.getMessage();
+                // can't reach the hub itself: listen for its prompts through the relay meanwhile
+                if (Relay.on(this) && Unlocker.setUp(this)) {
+                    long t0 = System.currentTimeMillis();
+                    try {
+                        showNew(Prompts.waitRelay(this));
+                        state = "Can't reach the hub; listening through the relay";
+                        long el = System.currentTimeMillis() - t0;
+                        if (el < 10_000) Thread.sleep(10_000 - el); // a waiting prompt answers at once
+                        continue;
+                    } catch (InterruptedException ie) {
+                        return;
+                    } catch (Exception ignored) { }
+                }
             }
             if (Thread.currentThread().isInterrupted()) return;
             if (System.currentTimeMillis() - start > 60_000) wait = 2000;
@@ -152,6 +165,14 @@ public class ClipService extends Service {
                     for (int i = 0; a != null && i < a.length(); i++) items.add(a.optJSONObject(i));
                 }
                 state = "Connected";
+                if (d.has("relay")) Relay.setUrl(this, d.optString("relay"));
+                if (Unlocker.setUp(this)) Ui.IO.execute(this::fetchPrompts); // any that came while it was away
+                break;
+            case "approval":
+                showNew(new JSONArray().put(d));
+                break;
+            case "approval-done":
+                Prompts.clear(this, d.optString("id"));
                 break;
             case "rules":
                 ClipClient.saveRules(this, d);
@@ -308,5 +329,21 @@ public class ClipService extends Service {
     private boolean lockedNow() {
         if (!Unlocker.setUp(this)) return false;
         try { return Unlocker.check(this).active; } catch (Exception e) { return false; }
+    }
+
+    private final java.util.Set<String> shownPrompts = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    private void showNew(JSONArray list) {
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject p = list.optJSONObject(i);
+            if (p != null && shownPrompts.add(p.optString("id"))) Prompts.show(this, p);
+        }
+    }
+
+    private void fetchPrompts() {
+        try {
+            JSONObject out = Unlocker.get(ClipClient.hub(this) + "/api/approvals", ClipClient.token(this));
+            showNew(out.optJSONArray("pending"));
+        } catch (Exception ignored) { }
     }
 }

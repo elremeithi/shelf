@@ -1,13 +1,7 @@
 package app.shelf.sync;
 
-import android.app.Activity;
-import android.app.KeyguardManager;
 import android.content.Intent;
-import android.hardware.biometrics.BiometricManager;
-import android.hardware.biometrics.BiometricPrompt;
-import android.os.Build;
 import android.os.Bundle;
-import android.os.CancellationSignal;
 import android.text.InputType;
 import android.widget.Button;
 import android.widget.EditText;
@@ -15,17 +9,15 @@ import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
-import java.security.Signature;
 import java.text.DateFormat;
 import java.util.Date;
 
 /** Sets this phone up to unlock the server after the hub's panic button, and unlocks it. */
-public class UnlockActivity extends Activity {
+public class UnlockActivity extends SignActivity {
     private LinearLayout page;
     private TextView err;
     private Button go;
     private Unlocker.State state;
-    private Runnable afterConfirm; // Android 8 and 9: run once the phone's PIN was confirmed
 
     @Override
     protected void onCreate(Bundle b) {
@@ -121,15 +113,31 @@ public class UnlockActivity extends Activity {
     }
 
     private void drawReady() {
-        Ui.add(page, Ui.text(this, "This phone can unlock the server after the panic button. If it locks, you'll see it here, and Shelf tells you when it notices.", 15, R.color.dim, false), 8);
+        Ui.add(page, Ui.text(this, "This phone can unlock the server after the panic button, and gets the hub's prompts for new sign-ins and ransomware alerts.", 15, R.color.dim, false), 8);
         String alt = Unlocker.alt(this);
         if (!alt.isEmpty()) Ui.add(page, Ui.text(this, "Also tries " + alt, 13, R.color.dim, false), 10);
+        Ui.add(page, Ui.text(this, Relay.on(this) ? "Through the relay when it can't reach the hub: " + Relay.url(this) : "No relay: away from home it needs your usual address, a VPN, or the address above.", 13, R.color.dim, false), 6);
+        if (Unlocker.needsRedo(this)) {
+            Ui.add(page, Ui.text(this, "Set this phone up again (below, then here) so it can use the relay and answer prompts.", 14, R.color.text, true), 12);
+        }
+        Button panic = Ui.button(this, "Panic: lock the server down", false);
+        panic.setTextColor(getColor(R.color.danger));
+        panic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setTitle("Lock the server down?")
+                .setMessage("Internet, file sharing and containers stop until you unlock it from this phone or at home.")
+                .setPositiveButton("Panic", (d, w) -> Ui.IO.execute(() -> {
+                    String fail = null;
+                    try { Prompts.panic(this); } catch (Exception e) { fail = e.getMessage(); }
+                    String f = fail;
+                    runOnUiThread(() -> { android.widget.Toast.makeText(this, f == null ? "The server is locking down" : f, android.widget.Toast.LENGTH_LONG).show(); if (f == null) draw(); });
+                }))
+                .setNegativeButton("Cancel", null).show());
+        Ui.add(page, panic, 18);
         drawForget();
     }
 
     private void drawLocked(TextView st) {
         st.setText("The server is locked");
-        if (state.since > 0) Ui.add(page, Ui.text(this, "Since " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(state.since)) + ", through " + state.base, 14, R.color.dim, false), 6);
+        if (state.since > 0) Ui.add(page, Ui.text(this, "Since " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(state.since)) + ", through " + (state.base == null ? "the relay" : state.base), 14, R.color.dim, false), 6);
         EditText code = Ui.input(this, "Hub code", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         Ui.add(page, Ui.text(this, "Your hub code (or password)", 13, R.color.dim, true), 20);
         Ui.add(page, code, 6);
@@ -175,53 +183,13 @@ public class UnlockActivity extends Activity {
 
     /** Asks for the fingerprint, face or PIN, then signs the challenge and sends it. */
     private void confirmAndSign(byte[] msg, String code, boolean restore) {
-        Signature sig;
-        try {
-            sig = Unlocker.signer();
-        } catch (Exception e) {
-            done("Unlock", e.getMessage());
-            return;
-        }
-        if (Build.VERSION.SDK_INT >= 30) {
-            BiometricPrompt p = new BiometricPrompt.Builder(this).setTitle("Unlock the server")
-                    .setSubtitle("Confirm it's you").setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.DEVICE_CREDENTIAL).build();
-            p.authenticate(new BiometricPrompt.CryptoObject(sig), new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
-                @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
-                    send(r.getCryptoObject().getSignature(), msg, code, restore);
-                }
-                @Override public void onAuthenticationError(int errCode, CharSequence s) { done("Unlock", String.valueOf(s)); }
-            });
-            return;
-        }
-        // Android 8 and 9: the key works for 30 seconds after the phone's PIN or fingerprint
-        KeyguardManager km = getSystemService(KeyguardManager.class);
-        Intent i = km.createConfirmDeviceCredentialIntent("Unlock the server", "Confirm it's you");
-        if (i == null) { done("Unlock", "Set a screen lock on this phone first"); return; }
-        afterConfirm = () -> {
-            try { send(Unlocker.signer(), msg, code, restore); } catch (Exception e) { done("Unlock", e.getMessage()); }
-        };
-        startActivityForResult(i, 7);
+        signWithKey("Unlock the server", msg, new Signed() {
+            @Override public void ok(byte[] sig) { send(sig, code, restore); }
+            @Override public void fail(String why) { done("Unlock", why); }
+        });
     }
 
-    @Override
-    protected void onActivityResult(int req, int res, Intent data) {
-        super.onActivityResult(req, res, data);
-        if (req != 7) return;
-        Runnable r = afterConfirm;
-        afterConfirm = null;
-        if (res == RESULT_OK && r != null) r.run();
-        else done("Unlock", "Not confirmed");
-    }
-
-    private void send(Signature s, byte[] msg, String code, boolean restore) {
-        byte[] signed;
-        try {
-            s.update(msg);
-            signed = s.sign();
-        } catch (Exception e) {
-            done("Unlock", "This phone couldn't sign: " + e.getMessage());
-            return;
-        }
+    private void send(byte[] signed, String code, boolean restore) {
         Unlocker.State st = state;
         Ui.IO.execute(() -> {
             String fail = null;
