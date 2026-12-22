@@ -177,7 +177,7 @@ final class ClipClient {
         con.setRequestProperty("Accept", "text/event-stream");
         try {
             int st = con.getResponseCode();
-            if (st == 401) throw new SignedOut();
+            if (st == 401 || con.getHeaderField("X-S71-Locked") != null) throw new SignedOut(); // signed out, or the panic button
             if (st != 200) throw new IOException(json(con, st).optString("error", "The hub answered HTTP " + st));
             BufferedReader r = new BufferedReader(new InputStreamReader(con.getInputStream(), StandardCharsets.UTF_8));
             String name = "", line;

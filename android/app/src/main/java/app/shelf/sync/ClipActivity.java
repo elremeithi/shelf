@@ -118,6 +118,11 @@ public class ClipActivity extends Activity {
         Ui.add(page, err, 12);
         Button go = Ui.button(this, "Sign in", true);
         Ui.add(page, go, 12);
+        if (Unlocker.setUp(this)) { // the panic button signs every device out
+            Button unlock = Ui.button(this, "Unlock the server", false);
+            unlock.setOnClickListener(v -> startActivity(new Intent(this, UnlockActivity.class)));
+            Ui.add(page, unlock, 10);
+        }
         Ui.add(page, Ui.text(this, "This phone gets its own sign-in, listed under Settings → Signed-in devices on the hub, where you can sign it out at any time.", 13, R.color.dim, false), 18);
         go.setOnClickListener(v -> {
             go.setEnabled(false);
@@ -215,6 +220,12 @@ public class ClipActivity extends Activity {
             Ui.add(warn, allow, 10);
             Ui.add(page, warn, 12);
         }
+
+        Ui.add(page, Ui.text(this, "Panic button", 13, R.color.dim, true), 22);
+        Button unlock = Ui.button(this, Unlocker.setUp(this) ? "Unlock the server from this phone" : "Set up unlocking from this phone", false);
+        unlock.setOnClickListener(v -> startActivity(new Intent(this, UnlockActivity.class)));
+        Ui.add(page, unlock, 8);
+        Ui.add(page, Ui.text(this, Unlocker.setUp(this) ? "Set up: after the panic button, this phone can unlock the server from anywhere." : "After the hub's panic button, the server unlocks only from home, unless a phone is set up to unlock it.", 13, R.color.dim, false), 6);
 
         Ui.add(page, Ui.text(this, "Recent", 13, R.color.dim, true), 22);
         recent = Ui.column(this);

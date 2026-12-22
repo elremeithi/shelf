@@ -114,6 +114,15 @@ public class ClipService extends Service {
             } catch (ClipClient.SignedOut e) {
                 ClipClient.sp(this).edit().remove("token").apply();
                 state = "Signed out by the hub";
+                if (lockedNow()) {
+                    state = "The server is locked";
+                    post(CH_ITEMS, 7103, new Notification.Builder(this, CH_ITEMS).setSmallIcon(R.drawable.ic_clip)
+                            .setContentTitle("The server is locked").setContentText("The panic button was pressed. Tap to unlock it from this phone.")
+                            .setContentIntent(PendingIntent.getActivity(this, 3, new Intent(this, UnlockActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                            .setAutoCancel(true).build());
+                    stopSelf();
+                    return;
+                }
                 post(CH_ITEMS, 7102, new Notification.Builder(this, CH_ITEMS).setSmallIcon(R.drawable.ic_clip)
                         .setContentTitle("Clipboard sync stopped").setContentText("This phone was signed out of the hub. Open Shelf to sign in again.")
                         .setContentIntent(PendingIntent.getActivity(this, 1, new Intent(this, ClipActivity.class), PendingIntent.FLAG_IMMUTABLE))
@@ -293,5 +302,11 @@ public class ClipService extends Service {
         BitmapFactory.Options d = new BitmapFactory.Options();
         d.inSampleSize = s;
         return BitmapFactory.decodeFile(f.getPath(), d);
+    }
+
+    /** After a sign-out: was it the panic button? Only asked when this phone can unlock. */
+    private boolean lockedNow() {
+        if (!Unlocker.setUp(this)) return false;
+        try { return Unlocker.check(this).active; } catch (Exception e) { return false; }
     }
 }
