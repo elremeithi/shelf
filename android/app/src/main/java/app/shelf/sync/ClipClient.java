@@ -135,6 +135,58 @@ final class ClipClient {
 
     JSONObject list() throws IOException { return call("GET", "/api/clip", null, null); }
 
+    // ---------- sharing into the hub's apps ----------
+
+    /** Which share choices the hub offers: {"shelf": bool, "flowchat": bool}. */
+    JSONObject shareTargets() throws IOException { return call("GET", "/api/share/targets", null, null); }
+
+    /** The folders inside a Shelf folder ("" is the top). */
+    List<String> shelfFolders(String path) throws IOException {
+        JSONArray a = call("GET", "/api/share/shelf/folders?path=" + URLEncoder.encode(path, "UTF-8"), null, null).optJSONArray("folders");
+        List<String> out = new java.util.ArrayList<>();
+        for (int i = 0; a != null && i < a.length(); i++) out.add(a.optString(i));
+        return out;
+    }
+
+    /** Saves a file into a Shelf folder; returns the name it was saved as. */
+    String saveToShelf(String dir, String name, InputStream in, long size, String type) throws IOException {
+        return upload("/api/share/shelf?dir=" + URLEncoder.encode(dir, "UTF-8") + "&name=" + URLEncoder.encode(name, "UTF-8"), in, size, type).optString("name", name);
+    }
+
+    void flowchatText(String text) throws IOException {
+        try {
+            call("POST", "/api/share/flowchat", new JSONObject().put("text", text).toString().getBytes(StandardCharsets.UTF_8), "application/json");
+        } catch (org.json.JSONException e) {
+            throw new IOException(e);
+        }
+    }
+
+    void flowchatFile(String name, InputStream in, long size, String type) throws IOException {
+        upload("/api/share/flowchat?name=" + URLEncoder.encode(name, "UTF-8"), in, size, type);
+    }
+
+    /** Streams a (possibly big) file, so it never has to fit in memory. */
+    private JSONObject upload(String path, InputStream in, long size, String type) throws IOException {
+        HttpURLConnection con = open(hub + path, "POST", token);
+        con.setReadTimeout(30 * 60_000);
+        try {
+            con.setDoOutput(true);
+            con.setRequestProperty("Content-Type", type == null || type.isEmpty() ? "application/octet-stream" : type);
+            if (size >= 0) con.setFixedLengthStreamingMode(size); else con.setChunkedStreamingMode(256 << 10);
+            try (OutputStream o = con.getOutputStream()) {
+                byte[] buf = new byte[256 << 10];
+                for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+            }
+            int st = con.getResponseCode();
+            if (st == 401) throw new SignedOut();
+            JSONObject out = json(con, st);
+            if (st < 200 || st > 299) throw new IOException(out.optString("error", "The hub answered HTTP " + st));
+            return out;
+        } finally {
+            con.disconnect();
+        }
+    }
+
     void logout() throws IOException { call("POST", "/api/app/logout", new byte[0], "application/json"); }
 
     byte[] image(String id) throws IOException {

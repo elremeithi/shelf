@@ -1,6 +1,10 @@
 package app.shelf.sync;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -10,11 +14,18 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * A see-through screen that sends something to your other devices and closes:
- * Share → "Send to my PC" (text or a picture), or the Quick Settings tile (whatever is on the
+ * A see-through screen that sends something on and closes: Share → "S71 Hub" (to the clipboard
+ * of your other devices, a Shelf folder, Flowchat or DialDeck), or the Quick Settings tile (whatever is on the
  * clipboard; Android lets only the app in front read it, so it reads once it has the focus).
  */
 public class ClipSendActivity extends Activity {
@@ -32,14 +43,157 @@ public class ClipSendActivity extends Activity {
         Intent in = getIntent();
         if (Intent.ACTION_SEND.equals(in.getAction())) {
             done = true;
-            String type = in.getType() == null ? "" : in.getType();
-            Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM);
-            if (type.startsWith("image/") && u != null) sendImage(u, "share");
-            else {
-                CharSequence t = in.getCharSequenceExtra(Intent.EXTRA_TEXT);
-                if (t == null || t.toString().trim().isEmpty()) finishWith("Nothing to send");
-                else sendText(t.toString(), "share");
+            share(in);
+        }
+    }
+
+    // ---------------- Share → S71 Hub: four places it can go ----------------
+
+    private String sType = "", sText, sSubject, sName;
+    private Uri sUri;
+    private long sSize = -1;
+
+    private void share(Intent in) {
+        sType = in.getType() == null ? "" : in.getType();
+        sUri = in.getParcelableExtra(Intent.EXTRA_STREAM);
+        CharSequence t = in.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        sText = t == null || t.toString().trim().isEmpty() ? null : t.toString();
+        sSubject = in.getStringExtra(Intent.EXTRA_SUBJECT);
+        if (sUri == null && sText == null) { finishWith("Nothing to share"); return; }
+        if (sUri != null) {
+            try (Cursor c = getContentResolver().query(sUri, new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+                if (c != null && c.moveToFirst()) {
+                    sName = c.getString(0);
+                    if (!c.isNull(1)) sSize = c.getLong(1);
+                }
+            } catch (Exception ignored) { }
+            if (sName == null || sName.isEmpty()) sName = sUri.getLastPathSegment();
+            String r = getContentResolver().getType(sUri);
+            if (r != null) sType = r;
+        }
+        Ui.IO.execute(() -> {
+            JSONObject tg = null;
+            try { tg = ClipClient.of(this).shareTargets(); } catch (Exception ignored) { } // an older hub: offer them all
+            JSONObject targets = tg;
+            runOnUiThread(() -> chooser(targets));
+        });
+    }
+
+    private String link() {
+        if (sText == null) return null;
+        Matcher m = Pattern.compile("(https?://[^\\s<>\"']+)", Pattern.CASE_INSENSITIVE).matcher(sText);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private void chooser(JSONObject targets) {
+        List<String> labels = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        boolean image = sUri != null && sType.startsWith("image/");
+        if (sUri == null || image) {
+            labels.add(image ? "Clipboard: copy the picture to my other devices" : "Clipboard: copy to my other devices");
+            acts.add(() -> { if (image) sendImage(sUri, "share"); else sendText(sText, "share"); });
+        }
+        if (targets == null || targets.optBoolean("shelf")) {
+            labels.add("Shelf: save into a folder…");
+            acts.add(() -> pickFolder(""));
+        }
+        if (targets == null || targets.optBoolean("flowchat")) {
+            labels.add("Flowchat: send to the chat");
+            acts.add(this::toFlowchat);
+        }
+        if (link() != null) {
+            labels.add("DialDeck: add as a speed dial");
+            acts.add(this::toDialDeck);
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(sUri != null ? "Share " + (sName == null ? "the file" : sName) : "Share to S71 Hub")
+                .setItems(labels.toArray(new String[0]), (d, i) -> acts.get(i).run())
+                .setNegativeButton("Cancel", (d, i) -> finish())
+                .setOnCancelListener(d -> finish())
+                .show();
+    }
+
+    /** Folders one level at a time: tap one to open it, then "Save here". */
+    private void pickFolder(String path) {
+        Ui.IO.execute(() -> {
+            try {
+                List<String> fs = ClipClient.of(this).shelfFolders(path);
+                runOnUiThread(() -> {
+                    List<String> items = new ArrayList<>();
+                    if (!path.isEmpty()) items.add("⬆  Up");
+                    for (String f : fs) items.add("📁  " + f);
+                    AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                            .setTitle("Shelf / " + path)
+                            .setItems(items.toArray(new String[0]), (d, i) -> {
+                                if (!path.isEmpty() && i == 0) pickFolder(path.contains("/") ? path.substring(0, path.lastIndexOf('/')) : "");
+                                else pickFolder((path.isEmpty() ? "" : path + "/") + fs.get(path.isEmpty() ? i : i - 1));
+                            })
+                            .setPositiveButton("Save here", (d, i) -> toShelf(path))
+                            .setNegativeButton("Cancel", (d, i) -> finish())
+                            .setOnCancelListener(d -> finish());
+                    if (fs.isEmpty()) b.setMessage(path.isEmpty() ? "Shelf has no folders yet: it's saved at the top." : "No folders inside.");
+                    b.show();
+                });
+            } catch (Exception e) {
+                finishWith("Shelf: " + e.getMessage());
             }
+        });
+    }
+
+    private String textName() {
+        String base = sSubject != null && !sSubject.trim().isEmpty() ? sSubject : sText;
+        base = base.trim().split("\\R", 2)[0];
+        if (base.length() > 40) base = base.substring(0, 40).trim();
+        return (base.isEmpty() ? "Shared text" : base) + ".txt";
+    }
+
+    private void toShelf(String dir) {
+        Toast.makeText(getApplicationContext(), "Saving into Shelf…", Toast.LENGTH_SHORT).show();
+        Ui.IO.execute(() -> {
+            try {
+                String saved;
+                if (sUri != null) {
+                    try (InputStream in = getContentResolver().openInputStream(sUri)) {
+                        if (in == null) throw new IOException("can't open the file");
+                        saved = ClipClient.of(this).saveToShelf(dir, sName == null ? "shared" : sName, in, sSize, sType);
+                    }
+                } else {
+                    byte[] b = sText.getBytes(StandardCharsets.UTF_8);
+                    saved = ClipClient.of(this).saveToShelf(dir, textName(), new ByteArrayInputStream(b), b.length, "text/plain");
+                }
+                finishWith("Saved in Shelf: " + (dir.isEmpty() ? "" : dir + "/") + saved);
+            } catch (Exception e) {
+                finishWith("Not saved: " + e.getMessage());
+            }
+        });
+    }
+
+    private void toFlowchat() {
+        Ui.IO.execute(() -> {
+            try {
+                if (sUri != null) {
+                    try (InputStream in = getContentResolver().openInputStream(sUri)) {
+                        if (in == null) throw new IOException("can't open the file");
+                        ClipClient.of(this).flowchatFile(sName == null ? "file" : sName, in, sSize, sType);
+                    }
+                } else ClipClient.of(this).flowchatText(sText);
+                finishWith("Sent to Flowchat");
+            } catch (Exception e) {
+                finishWith("Not sent: " + e.getMessage());
+            }
+        });
+    }
+
+    /** DialDeck keeps its dials end-to-end encrypted, so the link goes to the DialDeck app, never to the server. */
+    private void toDialDeck() {
+        Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").setPackage("net.dialdeck.app")
+                .putExtra(Intent.EXTRA_TEXT, sText);
+        if (sSubject != null) i.putExtra(Intent.EXTRA_SUBJECT, sSubject);
+        try {
+            startActivity(i);
+            finish();
+        } catch (ActivityNotFoundException e) {
+            finishWith("Install the DialDeck app first (the hub's DialDeck page has it)");
         }
     }
 

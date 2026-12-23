@@ -58,7 +58,7 @@
         <activity
             android:name=".ClipSendActivity"
             android:exported="true"
-            android:label="Send to my PC"
+            android:label="S71 Hub"
             android:theme="@style/Invisible"
             android:excludeFromRecents="true"
             android:taskAffinity=""
@@ -72,6 +72,12 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+            </intent-filter>
+            <!-- any file: into a Shelf folder or Flowchat -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
         <service
