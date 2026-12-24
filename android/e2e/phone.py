@@ -84,12 +84,18 @@ def tap(n, rest=1.5):
 
 
 def scroll_to(what, tries=8):
+    def seen():
+        return next((n for n in screen() if match(n, what) and n.box[3] - n.box[1] > 8), None)
+
     for _ in range(tries):
-        for n in screen():
-            if match(n, what) and n.box[3] - n.box[1] > 8:
+        n = seen()
+        while n:  # a list that still glides would put the tap somewhere else
+            time.sleep(.4)
+            was, n = n, seen()
+            if n and n.box == was.box:
                 return n
         w, h = size()
-        sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 400")
+        sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 900")
         time.sleep(1)
     raise RuntimeError(f"{what!r} isn't there, also further down")
 
@@ -185,7 +191,11 @@ def menu(entry):
         else:
             launch()
     tap(wait("Menu", cls="ImageView"), 1.5)
-    tap(scroll_to(entry), 3)
+    for _ in range(3):
+        tap(scroll_to(entry), 3)
+        if not there("Close the menu"):
+            return
+    raise RuntimeError(f"a tap on {entry!r} does nothing")
 
 
 def title():
