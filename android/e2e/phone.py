@@ -237,12 +237,19 @@ def update():
     now = saved()
     assert [(s["id"], s["url"], s["user"], s["pass"]) for s in now] == [(s["id"], s["url"], s["user"], s["pass"]) for s in before], (now, before)
     launch()
-    wait("Username|Password", 60)
+    wait("Use your password|Username", 60)
     fine()
+
+
+def not_yet():
+    """It doesn't offer to approve on this phone, which isn't set up for that yet"""
+    assert not there("Approve on this phone")
 
 
 def sign_in():
     """Sign in on the hub's own page"""
+    if there("Use your password"):
+        tap(wait("Use your password"), 2)
     f = [n for n in screen() if n.cls == "EditText"]
     write(f[0], "admin")
     write([n for n in screen() if n.cls == "EditText"][1], PASS)
@@ -435,6 +442,8 @@ def dark_and_large():
 def keyboard():
     """The keyboard leaves the field you type in visible"""
     sh(f"ime enable {IME}; ime set {IME}")
+    if there("Use your password"):
+        tap(wait("Use your password"), 2)
     f = [n for n in screen() if n.cls == "EditText"][-1]
     tap(f, 5)
     shown = "mInputShown=true" in sh("dumpsys input_method", check=False)
@@ -453,7 +462,7 @@ def fresh():
     form("The address you open", "Connect to your S71 Hub")
     write([n for n in screen() if n.cls == "EditText"][0], SEEN)
     tap(wait("Connect", cls="Button"), 6)
-    wait("Username|Password|Approve on this phone", 60)
+    wait("Use your password|Username", 60)
     fine()
 
 
@@ -472,7 +481,7 @@ key("KEYCODE_HOME")
 adb("logcat", "-c", check=False)
 adb("logcat", "-b", "crash", "-c", check=False)
 print("Android", sh("getprop ro.build.version.release").strip(), "WebView", re.sub(r"\s+", " ", sh("dumpsys webviewupdate | grep 'Current WebView'", check=False)))
-for f in (old_version_set_up, update, sign_in, the_menu, the_menu_further_down, shelf, flowchat, back, turned, upright, settings_page, pc_tools,
+for f in (old_version_set_up, update, not_yet, sign_in, the_menu, the_menu_further_down, shelf, flowchat, back, turned, upright, settings_page, pc_tools,
           download, came_back, offline, clipboard_sync, copied, unlock_key, approve, dark_and_large, fresh, keyboard):
     step(f)
     if f in (old_version_set_up, update, sign_in) and results[-1][1]:

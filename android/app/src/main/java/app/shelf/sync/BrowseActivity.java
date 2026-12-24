@@ -175,6 +175,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     protected void onResume() {
         super.onResume();
         front = true;
+        for (HubWeb w : webs.values()) w.name(); // back from Unlock the server, perhaps set up now
         if (tv != null) { tv.tvs.addListener(this); tv.changed(); }
     }
 
@@ -756,7 +757,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     void approveHere(Uri u) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("s71hub:approve\\?(request|prompt)=([A-Za-z0-9_-]{1,80})").matcher(u.toString());
         if (!m.matches()) return;
-        if (!Unlocker.setUp(this) || !ClipClient.signedIn(this)) {
+        if (!Unlocker.canApprove(this)) {
             Toast.makeText(this, "This phone can't approve sign-ins yet. Set it up in the menu, under Unlock the server.", Toast.LENGTH_LONG).show();
             return;
         }

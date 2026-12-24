@@ -46,6 +46,7 @@ final class HubWeb extends WebView {
     int entry;          // where its history stood when the section was last opened; -1: at the next page
     int tries;
     String target = ""; // the address it was sent to
+    private final String browser;
 
     @SuppressLint("SetJavaScriptEnabled")
     HubWeb(BrowseActivity a, String key, String base, String shelf) {
@@ -62,9 +63,8 @@ final class HubWeb extends WebView {
         s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportMultipleWindows(true); // links to a new tab get a window of their own here
-        // The hub leaves out its own menu and top bar when it sees this. It's a hint about the
-        // screen, nothing more: any browser could send it, and it gives no access to anything.
-        s.setUserAgentString(s.getUserAgentString() + " S71HubApp/" + a.version());
+        browser = s.getUserAgentString();
+        name();
         setBackgroundColor(a.getColor(R.color.bg));
         setWebViewClient(new Client());
         setWebChromeClient(new Chrome());
@@ -73,6 +73,16 @@ final class HubWeb extends WebView {
         // nothing but show the TV list or play a file of that same Shelf, and it answers only
         // while Shelf's own page is open (see Bridge). No other section has it.
         if (shelf != null) addJavascriptInterface(new Bridge(), "ShelfApp");
+    }
+
+    /**
+     * The hub leaves out its own menu and top bar when it sees this name, and its sign-in page
+     * offers "Approve on this phone" when the phone is set up for that. It's a hint about the
+     * screen, nothing more: any browser could send it, and it gives no access to anything.
+     */
+    void name() {
+        String n = browser + " S71HubApp/" + a.version() + (Unlocker.canApprove(a) ? " (approve)" : "");
+        if (!n.equals(getSettings().getUserAgentString())) getSettings().setUserAgentString(n);
     }
 
     boolean hub() { return key.equals("hub"); }

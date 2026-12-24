@@ -42,6 +42,9 @@ final class Unlocker {
 
     static boolean setUp(Context c) { return !keyId(c).isEmpty() && hasKey(); }
 
+    /** This phone can approve a sign-in: its key is made, and it can see what's waiting. */
+    static boolean canApprove(Context c) { return setUp(c) && ClipClient.signedIn(c); }
+
     /** Set up before the relay came in: no shared key, so it can't use the relay. */
     static boolean needsRedo(Context c) { return setUp(c) && sp(c).getString("seal", "").isEmpty(); }
 
