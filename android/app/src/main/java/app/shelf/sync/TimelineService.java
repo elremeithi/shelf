@@ -85,7 +85,7 @@ public class TimelineService extends Service implements LocationListener {
                 c.startForegroundService(i);
             } catch (Exception e) {
                 Log.w(TAG, "cannot start the timeline now: " + e);
-                state = "Waiting: open Shelf once to start recording";
+                state = "Waiting: open S71 Hub once to start recording";
             }
         } else {
             c.stopService(i);
@@ -118,7 +118,7 @@ public class TimelineService extends Service implements LocationListener {
             else startForeground(ID, n);
         } catch (Exception e) { // no location access, or started from the background without "all the time"
             Log.w(TAG, "start: " + e);
-            state = "Can't record: allow location access for Shelf";
+            state = "Can't record: allow location access for S71 Hub";
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -177,7 +177,7 @@ public class TimelineService extends Service implements LocationListener {
             }
             lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 30_000, MOVING_M, this, Looper.getMainLooper());
         } catch (SecurityException e) {
-            state = "Can't record: allow location access for Shelf";
+            state = "Can't record: allow location access for S71 Hub";
             return;
         }
         if (!gps && !net) state = "Location is off on this phone";

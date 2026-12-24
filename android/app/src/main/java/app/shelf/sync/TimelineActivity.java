@@ -23,7 +23,7 @@ import rikka.shizuku.Shizuku;
 /**
  * Timeline: the switch, what it's doing, and the permissions it needs. Location access is asked
  * in Android's two steps (while using the app, then "Allow all the time" so it starts again by
- * itself after a restart). With Shizuku, one tap grants both and lets Shelf run in the
+ * itself after a restart). With Shizuku, one tap grants both and lets this app run in the
  * background, without the trip through Settings.
  */
 public class TimelineActivity extends Activity {
@@ -163,7 +163,7 @@ public class TimelineActivity extends Activity {
 
     private void draw() {
         page = Ui.page(this);
-        Ui.add(page, Ui.text(this, "Your own location history, instead of Google Timeline. Shelf records where this phone goes and sends it to your hub, where each day shows on a map with your stays and trips. Nothing goes anywhere else.", 15, R.color.dim, false), 8);
+        Ui.add(page, Ui.text(this, "Your own location history, instead of Google Timeline. This app records where the phone goes and sends it to your hub, where each day shows on a map with your stays and trips. Nothing goes anywhere else.", 15, R.color.dim, false), 8);
 
         if (!ClipClient.signedIn(this)) {
             Ui.add(page, Ui.text(this, "First sign this phone in to the hub, under Clipboard sync.", 15, R.color.text, false), 16);
@@ -201,13 +201,13 @@ public class TimelineActivity extends Activity {
         if (on && (!fg || !bg || !bat)) {
             if (ClipWatch.shizukuRunning() || getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api") != null) {
                 LinearLayout sh = Ui.card(this);
-                sh.addView(Ui.text(this, "With Shizuku, one tap allows location all the time and lets Shelf run in the background, with no trip through Settings.", 14, R.color.text, false));
+                sh.addView(Ui.text(this, "With Shizuku, one tap allows location all the time and lets this app run in the background, with no trip through Settings.", 14, R.color.text, false));
                 Button b = Ui.button(this, "Allow everything with Shizuku", true);
                 b.setOnClickListener(v -> shizukuTap());
                 Ui.add(sh, b, 10);
                 Ui.add(page, sh, 12);
             }
-            if (!fg) step("Allow location", "Android asks first for location while you use Shelf.", v -> requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_FG));
+            if (!fg) step("Allow location", "Android asks first for location while you use the app.", v -> requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_FG));
             else if (!TimelineService.fine(this)) step("Allow precise location", "Only approximate location is allowed, so stays are rough. In the next screen pick Precise.", v -> requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_FG));
             if (fg && !bg) step("Allow all the time", "So recording starts again by itself after the phone restarts. In Android's screen, pick \"Allow all the time\".", v -> askBackground());
             if (!bat) step("Let it run in the background", "So Android doesn't pause it to save battery, and points reach the hub on time.", v -> {
@@ -225,7 +225,7 @@ public class TimelineActivity extends Activity {
         acts.addView(send, Ui.weight(this, 0));
         Button open = Ui.button(this, "Open on the hub", false);
         open.setOnClickListener(v -> {
-            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ClipClient.hub(this) + "/#/timeline"))); } catch (Exception ignored) { }
+            try { startActivity(BrowseActivity.at(this, "#/timeline")); } catch (Exception ignored) { }
         });
         acts.addView(open, Ui.weight(this, 8));
         Ui.add(page, acts, 16);

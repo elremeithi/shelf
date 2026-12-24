@@ -52,7 +52,10 @@ public class MainActivity extends Activity {
         LinearLayout page = Ui.page(this);
 
         Prefs.Server cur = Prefs.current(this);
-        TextView where = Ui.text(this, (cur == null ? "" : cur.label() + "  ·  ") + Prefs.url(this) + (Prefs.user(this).isEmpty() ? "" : "  ·  " + Prefs.user(this)), 14, R.color.dim, false);
+        TextView where = Ui.text(this, (cur == null ? "" : cur.label() + "  ·  ") + Prefs.url(this) + (Prefs.user(this).isEmpty() ? "" : "  ·  " + Prefs.user(this)) + "  ▾", 14, R.color.dim, false);
+        where.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+        where.setContentDescription("Shelf server: " + (cur == null ? "" : cur.label()) + ". Tap to switch servers");
+        where.setOnClickListener(this::showServerMenu);
         Ui.add(page, where, 4);
 
         list = Ui.column(this);
@@ -70,7 +73,7 @@ public class MainActivity extends Activity {
             app = pi.versionName;
             build = android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : versionCodeOld(pi);
         } catch (Exception ignored) {}
-        String appLine = "Shelf sync " + app + " · build " + build;
+        String appLine = "S71 Hub app " + app + " · build " + build;
         TextView versions = Ui.text(this, appLine, 12, R.color.dim, false);
         versions.setGravity(Gravity.CENTER_HORIZONTAL);
         Ui.add(page, versions, 28);
@@ -100,6 +103,23 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(tick);
+    }
+
+    /** The server that new sync folders use. Folders already set up keep their own. */
+    private void showServerMenu(View anchor) {
+        android.widget.PopupMenu pm = new android.widget.PopupMenu(this, anchor);
+        List<Prefs.Server> all = Prefs.servers(this);
+        Prefs.Server cur = Prefs.current(this);
+        for (int i = 0; i < all.size(); i++) pm.getMenu().add(1, 100 + i, i, all.get(i).label()).setChecked(cur != null && all.get(i).id == cur.id);
+        pm.getMenu().setGroupCheckable(1, true, true);
+        pm.getMenu().add(2, 1, 100, "Add a server…");
+        pm.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) { Servers.add(this); return true; }
+            Prefs.setCurrent(this, all.get(item.getItemId() - 100).id);
+            recreate();
+            return true;
+        });
+        pm.show();
     }
 
     private void build() {
@@ -222,6 +242,7 @@ public class MainActivity extends Activity {
     public boolean onCreateOptionsMenu(Menu menu) {
         menu.add(0, 1, 0, "Sync all now");
         menu.add(0, 2, 0, "Server and login");
+        menu.add(0, 4, 0, "Add a server");
         menu.add(0, 3, 0, "Remove this server");
         return true;
     }
@@ -239,6 +260,9 @@ public class MainActivity extends Activity {
                 return true;
             case 2:
                 startActivity(new Intent(this, LoginActivity.class));
+                return true;
+            case 4:
+                Servers.add(this);
                 return true;
             case 3:
                 Servers.confirmRemove(this, Prefs.current(this));

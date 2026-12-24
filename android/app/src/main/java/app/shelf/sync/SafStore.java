@@ -80,7 +80,7 @@ public class SafStore implements LocalStore {
                     }
                 }
             } catch (SecurityException e) {
-                throw new IOException("Shelf lost access to the phone folder. Pick it again in the sync settings.");
+                throw new IOException("S71 Hub lost access to the phone folder. Pick it again in the sync settings.");
             }
         }
         return out;

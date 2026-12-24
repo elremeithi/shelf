@@ -62,6 +62,8 @@ public class ShelfClient {
     private final String user, password;
     private volatile String token;
     private TokenListener tokenListener;
+    /** The web view's sign-in at the hub, for a Shelf shown inside it (casting asks for a TV link). */
+    String cookie;
 
     public ShelfClient(String baseUrl, String user, String password, String token) {
         String b = baseUrl.trim();
@@ -97,6 +99,7 @@ public class ShelfClient {
         c.setReadTimeout(120000);
         c.setRequestProperty("X-Shelf", "1");
         if (token != null && !token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
+        if (cookie != null) { c.setRequestProperty("Cookie", cookie); c.setInstanceFollowRedirects(false); }
         return c;
     }
 

@@ -100,7 +100,7 @@ public class ClipActivity extends Activity {
             boolean overlay = ClipWatch.grantOverlay(this);
             runOnUiThread(() -> {
                 if (overlay) { instantOn(); return; }
-                Toast.makeText(this, "Allow \"Display over other apps\" for Shelf, then come back", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Allow \"Display over other apps\" for S71 Hub, then come back", Toast.LENGTH_LONG).show();
                 ClipClient.sp(this).edit().putBoolean("instant", true).apply();
                 startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
             });
@@ -153,7 +153,7 @@ public class ClipActivity extends Activity {
         if (s != null) pass.setText(s.pass); // Shelf through the hub signs in with the same user
         EditText code = Ui.input(this, "Code from your authenticator app", InputType.TYPE_CLASS_NUMBER);
         EditText device = Ui.input(this, "Show this phone as");
-        device.setText(ClipClient.sp(this).getString("device", Build.MANUFACTURER.substring(0, 1).toUpperCase() + Build.MANUFACTURER.substring(1) + " " + Build.MODEL + " (Shelf)"));
+        device.setText(ClipClient.sp(this).getString("device", Build.MANUFACTURER.substring(0, 1).toUpperCase() + Build.MANUFACTURER.substring(1) + " " + Build.MODEL + " (S71 Hub app)"));
         Ui.add(page, Ui.text(this, "S71 Hub address", 13, R.color.dim, true), 20);
         Ui.add(page, hub, 6);
         Ui.add(page, Ui.text(this, "Hub sign-in", 13, R.color.dim, true), 18);
@@ -254,7 +254,7 @@ public class ClipActivity extends Activity {
                 || checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED;
         if (ClipClient.sendCodes(this) && !sms) {
             LinearLayout warn = Ui.card(this);
-            warn.addView(Ui.text(this, "Let Shelf see incoming text messages, so a code goes to your PC the moment it arrives, with no tap. Only messages with a code are sent, and none are stored. This also works when Android hides codes in notifications (Android 15 and later).", 14, R.color.text, false));
+            warn.addView(Ui.text(this, "Let this app see incoming text messages, so a code goes to your PC the moment it arrives, with no tap. Only messages with a code are sent, and none are stored. This also works when Android hides codes in notifications (Android 15 and later).", 14, R.color.text, false));
             Button allow = Ui.button(this, "Allow text messages", true);
             allow.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS}, 2));
             Ui.add(warn, allow, 10);
@@ -263,7 +263,7 @@ public class ClipActivity extends Activity {
         }
         if (ClipClient.sendCodes(this) && !listen) {
             LinearLayout warn = Ui.card(this);
-            warn.addView(Ui.text(this, "To send codes from app alerts (banks, sign-in apps) and from messaging apps, allow notification access for Shelf. On Android 13 and later, for an app not installed from the Play Store, first open Shelf's App info, tap ⋮ and \"Allow restricted settings\".", 14, R.color.text, false));
+            warn.addView(Ui.text(this, "To send codes from app alerts (banks, sign-in apps) and from messaging apps, allow notification access for S71 Hub. On Android 13 and later, for an app not installed from the Play Store, first open this app's App info, tap ⋮ and \"Allow restricted settings\".", 14, R.color.text, false));
             Button allow = Ui.button(this, "Allow notification access", true);
             allow.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
             Ui.add(warn, allow, 10);
@@ -275,7 +275,7 @@ public class ClipActivity extends Activity {
         PowerManager pm = getSystemService(PowerManager.class);
         if (!pm.isIgnoringBatteryOptimizations(getPackageName())) {
             LinearLayout warn = Ui.card(this);
-            warn.addView(Ui.text(this, "Android may pause the connection to save battery, so copies from your PC arrive late. Let Shelf run in the background to keep it instant.", 14, R.color.text, false));
+            warn.addView(Ui.text(this, "Android may pause the connection to save battery, so copies from your PC arrive late. Let this app run in the background to keep it instant.", 14, R.color.text, false));
             Button allow = Ui.button(this, "Let it run in the background", false);
             allow.setOnClickListener(v -> {
                 try {

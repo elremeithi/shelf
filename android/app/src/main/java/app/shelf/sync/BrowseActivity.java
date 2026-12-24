@@ -2,180 +2,836 @@ package app.shelf.sync;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.DownloadManager;
-import android.content.pm.PackageManager;
-import android.view.Menu;
-import android.view.MenuItem;
+import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Insets;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
-import android.webkit.URLUtil;
+import android.webkit.MimeTypeMap;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
-import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ListView;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
-import android.widget.SeekBar;
 import android.widget.TextView;
-import android.app.AlertDialog;
+import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import android.webkit.WebViewClient;
-import android.widget.FrameLayout;
-import android.widget.Toast;
+import java.util.Map;
+import java.util.Set;
 
-/** The Shelf web interface (gallery, player, file manager) inside the app, already signed in. */
+/**
+ * The S71 Hub app: the hub's menu at the left, and its pages and apps as sections that stay as
+ * they are while you use another. The hub's own pages share one web view; every app has its own.
+ *
+ * The web views sign in to the hub the way any browser does, on its sign-in page. The phone's
+ * own sign-in (the token for clipboard sync) is never used for that and never given to a page.
+ *
+ * The class keeps the name it had in Shelf: icons already on the home screen point at it.
+ */
 public class BrowseActivity extends Activity implements TvManager.Listener {
     private static final int PICK_FILES = 2;
-    private WebView web;
-    private FrameLayout root;
-    private TvManager tvs;
-    private LinearLayout tvBar;
-    private TextView tvTitle, tvNote;
-    private SeekBar tvSeek;
-    private Button tvPlay;
-    private boolean seeking;
-    private String pendingPath, pendingName;
-    private boolean pendingConvert;
-    private boolean lastActive;
+
+    String base = "";    // the hub's address in use; empty: only Shelf servers are set up
+    boolean signedOut;   // the hub's sign-in page is showing
+    TvPanel tv;
+    WebAsks asks;
+
+    private final Map<String, HubWeb> webs = new LinkedHashMap<>();
+    /** Sections to open again when they're next looked at: key -> address and title. */
+    private final Map<String, String[]> kept = new HashMap<>();
+    private final List<String> stack = new ArrayList<>(); // where Back goes: the sections before this one
+    private final Set<String> dead = new HashSet<>();     // addresses that didn't answer since the app started
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private String cur = "";    // the web view that's showing
+    private String wanted;      // the section to go to once signed in
+    private int windows;
+    private long lastGone;
+
+    private FrameLayout root, pages;
+    private LinearLayout content, trouble;
+    private Drawer drawer;
+    private TextView title;
+    private ImageView castBtn, panicBtn, puller;
+    private ProgressBar progress;
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenDone;
     private ValueCallback<Uri[]> fileCallback;
+
+    /** Opens the app at a section: a hub page (#/settings), an app (app:shelf) or a Shelf server (srv:2). */
+    static Intent at(Context c, String key) {
+        return new Intent(c, BrowseActivity.class).setAction(Intent.ACTION_VIEW).putExtra("go", key)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         if (ClipClient.signedIn(this) && ClipClient.on(this)) ClipService.sync(this); // clipboard sync, if set up
-        if (!Prefs.configured(this)) {
-            startActivity(new Intent(this, LoginActivity.class));
+        List<String> all = Hub.addresses(this);
+        if (all.isEmpty() && !Prefs.configured(this)) {
+            startActivity(new Intent(this, HubActivity.class));
             finish();
             return;
         }
-        setTitle("Shelf");
-        if (getActionBar() != null) {
-            // Logo, "Shelf", and the open server as a dropdown to switch servers.
-            getActionBar().setDisplayShowTitleEnabled(false);
-            getActionBar().setDisplayShowCustomEnabled(true);
-            getActionBar().setCustomView(buildTitle(), new android.app.ActionBar.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL));
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         Scheduler.scheduleAll(this);
-        tvs = TvManager.get(this);
+        CookieManager.getInstance().setAcceptCookie(true);
+        asks = new WebAsks(this);
+        tv = new TvPanel(this, this::castChanged);
+        build();
+
+        base = all.isEmpty() ? "" : all.get(0);
+        String first = home();
+        if (b != null && b.containsKey("keys")) {
+            String was = b.getString("base", "");
+            if (was.isEmpty() ? all.isEmpty() : all.contains(was)) {
+                base = was;
+                first = b.getString("cur", first);
+                stack.addAll(b.getStringArrayList("stack"));
+                List<String> k = b.getStringArrayList("keys"), u = b.getStringArrayList("urls"), t = b.getStringArrayList("names");
+                for (int i = 0; i < k.size(); i++) kept.put(k.get(i), new String[]{u.get(i), t.get(i)});
+                windows = b.getInt("windows");
+            }
+        }
+        if (b != null || !handle(getIntent())) open(known(first) ? first : home(), false);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        if (root == null) return;
+        ArrayList<String> k = new ArrayList<>(), u = new ArrayList<>(), t = new ArrayList<>();
+        for (Map.Entry<String, String[]> e : kept.entrySet()) if (!webs.containsKey(e.getKey())) { k.add(e.getKey()); u.add(e.getValue()[0]); t.add(e.getValue()[1]); }
+        for (HubWeb w : webs.values()) if (!w.at().isEmpty() && !isSignIn(w.at())) { k.add(w.key); u.add(w.at()); t.add(name(w.key)); }
+        b.putStringArrayList("keys", k);
+        b.putStringArrayList("urls", u);
+        b.putStringArrayList("names", t);
+        b.putStringArrayList("stack", new ArrayList<>(stack));
+        b.putString("base", base);
+        b.putString("cur", where());
+        b.putInt("windows", windows);
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (root != null) handle(i);
+    }
+
+    /** What the app was opened for: a shortcut's section, or a link for the isolated browser. */
+    private boolean handle(Intent i) {
+        String go, link;
+        try { go = i.getStringExtra("go"); link = i.getStringExtra("isolate"); } catch (Exception e) { return false; } // another app's odd extras
+        if (link != null && link.matches("(?i)https?://.*") && !base.isEmpty()) {
+            // The hub's page shows the link and asks before anything opens.
+            hubAt(base + "/open#" + Uri.encode(link));
+            return true;
+        }
+        if (go == null) return false;
+        String key = go;
+        for (Prefs.Server s : Prefs.servers(this)) if (go.equals("srv:" + s.id) && Hub.isHubShelf(this, s)) key = "app:shelf";
+        if (!known(key)) return false;
+        open(key, !cur.isEmpty());
+        return true;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (tv != null) { tv.tvs.addListener(this); tv.changed(); }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (tv != null) tv.tvs.removeListener(this);
+        CookieManager.getInstance().flush(); // so a sign-in made just now is kept
+    }
+
+    @Override
+    protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
+        for (HubWeb w : webs.values()) w.destroy();
+        webs.clear();
+        super.onDestroy();
+    }
+
+    String version() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
+    }
+
+    // ---------- the screen ----------
+
+    private void build() {
         root = new FrameLayout(this);
-        root.setFitsSystemWindows(true);
-        web = new WebView(this);
-        // The page fills the screen; the TV remote sits under it while casting.
-        LinearLayout content = Ui.column(this);
-        content.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
-        content.addView(buildTvBar(), new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.setBackgroundColor(getColor(R.color.pane));
+        content = Ui.column(this);
+
+        LinearLayout bar = Ui.row(this);
+        bar.setBackgroundColor(getColor(R.color.pane));
+        bar.addView(tool(R.drawable.hub_menu, "Menu", v -> drawer.open()));
+        title = Ui.text(this, "S71 Hub", 17, R.color.text, true);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setPadding(Ui.dp(this, 4), 0, 0, 0);
+        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        panicBtn = tool(R.drawable.hub_shield, "Panic: lock the server down", v -> {
+            HubWeb w = webs.get("hub");
+            if (w != null) w.evaluateJavascript("window.openPanic && openPanic()", null); // the hub's own dialog, which asks first
+        });
+        panicBtn.setColorFilter(getColor(R.color.danger));
+        castBtn = tool(R.drawable.ic_cast, "Play on a TV", v -> tv.pick());
+        bar.addView(panicBtn);
+        bar.addView(castBtn);
+        ImageView more = tool(R.drawable.ic_more, "More", this::more);
+        bar.addView(more);
+        content.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 48)));
+
+        pages = new FrameLayout(this);
+        pages.setBackgroundColor(getColor(R.color.bg));
+        trouble = Ui.column(this);
+        trouble.setGravity(Gravity.CENTER_VERTICAL);
+        int p = Ui.dp(this, 24);
+        trouble.setPadding(p, p, p, p);
+        trouble.setVisibility(View.GONE);
+        pages.addView(trouble, new FrameLayout.LayoutParams(-1, -1));
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setVisibility(View.GONE);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, Ui.dp(this, 14));
+        lp.topMargin = -Ui.dp(this, 6); // the line sits in the middle of a taller view
+        pages.addView(progress, lp);
+        puller = new ImageView(this);
+        puller.setImageResource(R.drawable.ic_sync);
+        puller.setColorFilter(getColor(R.color.accent));
+        puller.setBackground(Ui.rounded(this, R.color.panel, R.color.line, 21));
+        int q = Ui.dp(this, 9), s = Ui.dp(this, 42);
+        puller.setPadding(q, q, q, q);
+        puller.setVisibility(View.GONE);
+        pages.addView(puller, new FrameLayout.LayoutParams(s, s, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        content.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
+        content.addView(tv.view, new LinearLayout.LayoutParams(-1, -2)); // the TV remote sits under the page while casting
+
         root.addView(content, new FrameLayout.LayoutParams(-1, -1));
+        drawer = new Drawer(this);
+        root.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
-        web.addJavascriptInterface(new Bridge(), "ShelfApp");
+        // Newer Androids draw apps under the system bars and the keyboard: keep clear of them.
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((v, w) -> {
+                Insets i = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                int bottom = Math.max(i.bottom, w.getInsets(WindowInsets.Type.ime()).bottom);
+                if (fullscreen != null) content.setPadding(0, 0, 0, 0); else content.setPadding(i.left, i.top, i.right, bottom);
+                drawer.insets(i.left, i.top, i.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+    }
 
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        s.setAllowFileAccess(false);
+    private ImageView tool(int icon, String label, View.OnClickListener tap) {
+        ImageView b = new ImageView(this);
+        b.setImageResource(icon);
+        b.setColorFilter(getColor(R.color.text));
+        b.setScaleType(ImageView.ScaleType.CENTER);
+        b.setContentDescription(label);
+        b.setTooltipText(label);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null));
+        b.setOnClickListener(tap);
+        b.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
+        return b;
+    }
 
-        String base = Prefs.client(this).baseUrl();
-        web.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                // Stay inside Shelf; anything else opens in the browser.
-                if (r.getUrl().toString().startsWith(base)) return false;
-                try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) {}
-                return true;
-            }
+    private void more(View at) {
+        HubWeb w = webs.get(cur);
+        if (w == null) return;
+        PopupMenu m = new PopupMenu(this, at);
+        m.getMenu().add(0, 1, 0, "Reload");
+        if (!w.at().isEmpty() && w.error.isEmpty()) m.getMenu().add(0, 2, 1, "Open in the browser");
+        if (!w.hub()) m.getMenu().add(0, 3, 2, w.window() ? "Close this window" : "Close " + name(cur));
+        if (cur.startsWith("srv:")) m.getMenu().add(0, 5, 3, "Server and login");
+        m.getMenu().add(0, 4, 4, "Mirror the whole screen to a TV");
+        m.setOnMenuItemClickListener(x -> {
+            if (x.getItemId() == 1) { if (w.error.isEmpty()) w.reload(); else w.go(w.target); }
+            else if (x.getItemId() == 2) openOutside(Uri.parse(w.at()));
+            else if (x.getItemId() == 3) close(w);
+            else if (x.getItemId() == 5) Servers.edit(this);
+            else tv.mirrorScreen();
+            return true;
         });
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
-                if (fileCallback != null) fileCallback.onReceiveValue(null);
-                fileCallback = cb;
-                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                try { startActivityForResult(Intent.createChooser(i, "Upload to Shelf"), PICK_FILES); }
-                catch (Exception e) { fileCallback = null; return false; }
-                return true;
-            }
+        m.show();
+    }
 
-            // Fullscreen video and the viewer's fullscreen button.
-            @Override
-            public void onShowCustomView(View view, CustomViewCallback cb) {
-                if (fullscreen != null) { cb.onCustomViewHidden(); return; }
-                fullscreen = view;
-                fullscreenDone = cb;
-                root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                web.setVisibility(View.GONE);
-                tvBar.setVisibility(View.GONE);
-                if (getActionBar() != null) getActionBar().hide();
-                systemBars(false);
-            }
+    /** The title, the buttons and the page or the problem, for the section that's showing. */
+    private void update() {
+        HubWeb w = webs.get(cur);
+        for (HubWeb x : webs.values()) x.setVisibility(x == w && x.error.isEmpty() ? View.VISIBLE : View.GONE);
+        title.setText(name(where()));
+        boolean shelf = where().equals("app:shelf") || where().startsWith("srv:"), casting = tv.tvs.active();
+        castBtn.setVisibility(shelf || casting ? View.VISIBLE : View.GONE);
+        castBtn.setImageResource(casting ? R.drawable.ic_cast_on : R.drawable.ic_cast);
+        castBtn.setContentDescription(casting ? "Casting to " + tv.tvs.tv.name() : "Play on a TV");
+        panicBtn.setVisibility(where().equals("#/home") && w != null && w.loaded && w.error.isEmpty() && !signedOut ? View.VISIBLE : View.GONE);
+        if (w != null && w.error.isEmpty()) trouble.setVisibility(View.GONE);
+        if (w == null || !w.error.isEmpty()) progress.setVisibility(View.GONE);
+        drawer.refresh();
+    }
 
-            @Override
-            public void onHideCustomView() {
-                if (fullscreen == null) return;
-                root.removeView(fullscreen);
-                fullscreen = null;
-                web.setVisibility(View.VISIBLE);
-                onTvChanged();
-                if (getActionBar() != null) getActionBar().show();
-                systemBars(true);
-                if (fullscreenDone != null) fullscreenDone.onCustomViewHidden();
-            }
-        });
-        web.setDownloadListener((url, ua, disposition, mime, length) -> {
-            try {
-                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
-                String cookie = CookieManager.getInstance().getCookie(url);
-                if (cookie != null) r.addRequestHeader("Cookie", cookie);
-                String name = URLUtil.guessFileName(url, disposition, mime);
-                r.setTitle(name);
-                r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-                getSystemService(DownloadManager.class).enqueue(r);
-                Toast.makeText(this, "Downloading " + name, Toast.LENGTH_SHORT).show();
-            } catch (Exception e) {
-                Toast.makeText(this, "Download failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            }
-        });
+    // ---------- sections ----------
 
-        // Refresh the login, hand it to the web view as Shelf's session cookie, then open the page.
+    private String home() {
+        if (!base.isEmpty()) return "#/home";
+        Prefs.Server s = Prefs.current(this);
+        return s == null ? "#/home" : "srv:" + s.id;
+    }
+
+    /** The section that's showing: the hub's web view says which of its pages. */
+    String where() {
+        HubWeb w = webs.get(cur);
+        return w != null && w.hub() ? pageOf(w) : cur;
+    }
+
+    private String pageOf(HubWeb w) {
+        String u = w.at().isEmpty() ? w.target : w.at();
+        if (HubUrl.path(u).equals("/open")) return "#/browser";
+        return HubUrl.path(u).equals("/") ? HubUrl.page(u) : "#/home";
+    }
+
+    private Hub.Item item(String key) {
+        for (Hub.Item it : Hub.menu(this)) if (it.key().equals(key)) return it;
+        return null;
+    }
+
+    private boolean known(String key) {
+        if (key.startsWith("#/")) return !base.isEmpty() && key.matches("#/[a-z]{1,30}");
+        if (key.startsWith("app:")) return !base.isEmpty() && item(key) != null;
+        if (key.startsWith("srv:")) { for (Prefs.Server s : Prefs.servers(this)) if (key.equals("srv:" + s.id)) return true; return false; }
+        return webs.containsKey(key) || key.startsWith("win:") && kept.containsKey(key);
+    }
+
+    String name(String key) {
+        if (key.isEmpty()) return "S71 Hub";
+        HubWeb w = webs.get(key.startsWith("#/") ? "hub" : key);
+        if (key.startsWith("srv:")) for (Prefs.Server s : Prefs.servers(this)) if (key.equals("srv:" + s.id)) return s.label();
+        Hub.Item it = item(key);
+        if (it != null) return it.name;
+        if (w == null || w.window()) {
+            String t = w != null ? w.getTitle() : kept.containsKey(key) ? kept.get(key)[1] : null;
+            return t == null || t.isEmpty() ? "New window" : t;
+        }
+        if (signedOut) return "Sign in";
+        String t = w.getTitle() == null || w.at().isEmpty() ? "" : w.getTitle(); // "Settings · S71 Hub"
+        return t.endsWith(" · S71 Hub") ? t.substring(0, t.length() - 10) : "S71 Hub";
+    }
+
+    /** The windows that pages opened, for the menu. */
+    List<String> windows() {
+        Set<String> out = new LinkedHashSet<>();
+        for (String k : kept.keySet()) if (k.startsWith("win:")) out.add(k);
+        for (HubWeb w : webs.values()) if (w.window() && w.loaded) out.add(w.key);
+        return new ArrayList<>(out);
+    }
+
+    /** Goes to a section. Back returns to the one before it when `remember` is set. */
+    void open(String key, boolean remember) {
+        String was = where();
+        if (remember && !was.isEmpty() && !was.equals(key)) { stack.remove(was); stack.add(was); if (stack.size() > 20) stack.remove(0); }
+        stack.remove(key);
+        if (item(key) != null && !was.equals(key)) Hub.used(this, key);
+        if (key.startsWith("#/")) {
+            HubWeb w = webs.get("hub");
+            if (w == null) {
+                w = add("hub", base, null);
+                String[] k = kept.remove("hub");
+                w.go(k != null && HubUrl.path(k[0]).equals("/") && HubUrl.page(k[0]).equals(key) ? k[0] : base + "/" + key);
+            } else if (isSignIn(w.at())) {
+                if (!key.equals("#/home")) wanted = key;
+            } else if (!w.error.isEmpty() || !w.loaded || !HubUrl.path(w.at()).equals("/")) {
+                w.go(base + "/" + key);
+            } else if (!HubUrl.page(w.at()).equals(key)) {
+                w.entry = -1; // set again when the page has changed
+                w.evaluateJavascript("location.hash = " + JSONObject.quote(key.substring(1)), null);
+            }
+            show("hub");
+            return;
+        }
+        if (!webs.containsKey(key)) {
+            String[] k = kept.remove(key);
+            String at = k == null ? "" : k[0];
+            if (key.startsWith("srv:")) openServer(Long.parseLong(key.substring(4)), at);
+            else if (key.startsWith("app:")) {
+                Hub.Item it = item(key);
+                HubWeb w = add(key, base, it.id.equals("shelf") ? base + "/app/shelf" : null);
+                w.go(at.isEmpty() ? base + it.path : at);
+            } else add(key, base, null).go(at);
+        }
+        show(key);
+    }
+
+    /** A page of the hub outside its menu, in the hub's own web view. */
+    private void hubAt(String url) {
+        String was = where();
+        if (!was.isEmpty()) { stack.remove(was); stack.add(was); }
+        HubWeb w = webs.get("hub");
+        if (w == null) w = add("hub", base, null);
+        w.entry = -1;
+        w.go(url);
+        show("hub");
+    }
+
+    private void show(String web) {
+        cur = web;
+        HubWeb w = webs.get(web);
+        update();
+        if (w != null && !w.error.isEmpty()) showTrouble(w);
+        if (w != null) w.requestFocus();
+    }
+
+    private HubWeb add(String key, String under, String shelf) {
+        HubWeb w = new HubWeb(this, key, under, shelf);
+        w.setVisibility(View.GONE);
+        webs.put(key, w);
+        pages.addView(w, 0, new FrameLayout.LayoutParams(-1, -1));
+        return w;
+    }
+
+    /** A Shelf server without a hub, signed in with the login saved for it, as before. */
+    private void openServer(long id, String at) {
+        ShelfClient c = Prefs.client(this, id);
+        String root = c.baseUrl();
+        HubWeb w = add("srv:" + id, root, root);
+        Prefs.setCurrent(this, id); // the one that Sync folders shows
         Ui.IO.execute(() -> {
-            ShelfClient c = Prefs.client(this);
-            try { c.connect(); } catch (Exception ignored) {} // the page shows its own login if this fails
+            try { c.connect(); } catch (Exception ignored) { } // the page shows its own login if this fails
             runOnUiThread(() -> {
+                if (webs.get(w.key) != w) return;
                 String t = c.token();
                 CookieManager cm = CookieManager.getInstance();
-                cm.setAcceptCookie(true);
-                if (t != null && !t.isEmpty()) cm.setCookie(base, "shelf=" + t + "; path=/");
-                cm.flush();
-                web.loadUrl(base + "/");
+                if (t != null && !t.isEmpty()) cm.setCookie(root, "shelf=" + t + "; path=/");
+                w.go(at.isEmpty() ? root + "/" : at);
             });
         });
     }
 
+    ShelfClient shelfClient(HubWeb w, String shelf) {
+        if (w.key.startsWith("srv:")) return Prefs.client(this, Long.parseLong(w.key.substring(4)));
+        ShelfClient c = new ShelfClient(shelf, "", "", null);
+        c.cookie = CookieManager.getInstance().getCookie(shelf + "/");
+        return c;
+    }
+
+    /** Closes a window or an app's section. The page is asked first, so unsaved work isn't lost. */
+    private void close(HubWeb w) {
+        if (w.error.isEmpty() && w.loaded && SystemClock.elapsedRealtime() - w.closing > 4_000) {
+            w.closing = SystemClock.elapsedRealtime();
+            w.loadUrl("about:blank"); // when that arrives, the section goes; a second try goes at once
+        } else drop(w);
+    }
+
+    /** Takes a section away for good. */
+    void drop(HubWeb w) {
+        if (webs.get(w.key) != w) return;
+        webs.remove(w.key);
+        kept.remove(w.key);
+        stack.remove(w.key);
+        pages.removeView(w);
+        ui.post(w::destroy);
+        if (cur.equals(w.key)) { cur = ""; back(); } else update();
+    }
+
+    HubWeb newWindow(String under) { return add("win:" + ++windows, under, null); } // shown once its page arrives (moved)
+
+    @Override
+    public void onBackPressed() {
+        if (fullscreen != null) endFullscreen();
+        else if (drawer != null && drawer.isOpen()) drawer.close();
+        else back();
+    }
+
+    /** Back inside the page first, then to the section before, then Home, then out of the app. */
+    private void back() {
+        HubWeb w = webs.get(cur);
+        if (w != null && w.error.isEmpty() && w.canGoBack() && w.index() > Math.max(0, w.entry)) { w.goBack(); return; }
+        if (w != null && w.window()) { close(w); return; }
+        while (!stack.isEmpty()) {
+            String k = stack.remove(stack.size() - 1);
+            if (known(k)) { open(k, false); return; }
+        }
+        if (!where().equals(home()) && known(home())) open(home(), false);
+        else moveTaskToBack(true); // stays as it is for next time
+    }
+
+    // ---------- what the web views report ----------
+
+    boolean isSignIn(String url) { return !base.isEmpty() && HubUrl.inside(base, url) && HubUrl.path(url).equals("/login"); }
+
+    /** A link to another part of the hub opens that part's section. True: it's taken care of here. */
+    boolean route(HubWeb w, String u) {
+        if (w.key.startsWith("srv:")) return false;
+        String p = HubUrl.path(u);
+        if (!w.hub() && isSignIn(u)) {
+            // One sign-in for every section, in the hub's own web view, then back to where this was going.
+            wanted = w.window() ? null : w.key;
+            HubWeb h = webs.get("hub");
+            if (h == null) h = add("hub", base, null);
+            if (!isSignIn(h.at())) h.go(base + "/login");
+            show("hub");
+            String[] later = {w.target, name(w.key)};
+            ui.post(() -> { drop(w); if (!w.window()) kept.put(w.key, later); });
+            return true;
+        }
+        if (!w.hub() && (p.equals("/") || p.equals("/open"))) {
+            if (p.equals("/open")) hubAt(u);
+            else open(known(HubUrl.page(u)) ? HubUrl.page(u) : "#/home", true);
+            return true;
+        }
+        for (Hub.Item it : Hub.menu(this)) {
+            if (it.path.isEmpty() || it.key().equals(w.key)) continue;
+            String at = it.path.replaceAll("/+$", "");
+            // From a window only the app's front page moves: a photo in a new tab stays there.
+            if (!(p.equals(at) || p.equals(at + "/") || p.startsWith(at + "/") && !w.window())) continue;
+            boolean there = webs.containsKey(it.key());
+            if (!there) kept.put(it.key(), new String[]{u, it.name});
+            open(it.key(), true);
+            if (there && p.length() > at.length() + 1) webs.get(it.key()).go(u);
+            return true;
+        }
+        return false;
+    }
+
+    /** A page arrived, or changed its address by itself. */
+    void moved(HubWeb w, String url) {
+        if (w.hub()) {
+            boolean in = isSignIn(url);
+            if (in) signedOut = true;
+            else if (signedOut) {
+                signedOut = false;
+                w.entry = -1; // Back doesn't return to the sign-in page
+                CookieManager.getInstance().flush();
+                if (wanted != null) { String k = wanted; wanted = null; ui.post(() -> { if (known(k)) open(k, true); }); }
+            }
+            String page = HubUrl.page(url);
+            if (!in && HubUrl.path(url).equals("/") && page.startsWith("app:") && item(page) != null) {
+                // The hub's page went to an app, which has a section of its own here.
+                if (w.canGoBack()) w.goBack();
+                ui.post(() -> open(page, true));
+                return;
+            }
+            if (w.entry < 0) w.entry = w.index();
+        }
+        if (w.window() && !cur.equals(w.key) && !w.shown) { w.shown = true; open(w.key, true); return; }
+        if (w.key.equals(cur)) update();
+    }
+
+    void arrived(HubWeb w) {
+        if (w.hub() && !signedOut) loadMenu(false);
+        if (w.key.equals(cur)) update();
+    }
+
+    void titled(HubWeb w) { if (w.key.equals(cur)) title.setText(name(where())); }
+
+    void progress(HubWeb w, int p) {
+        if (!w.key.equals(cur) || !w.error.isEmpty()) return;
+        progress.setVisibility(p < 100 ? View.VISIBLE : View.GONE);
+        progress.setProgress(p);
+    }
+
+    /** Says so when nothing answers, instead of a blank page for minutes. */
+    void watch(HubWeb w) {
+        int n = ++w.tries;
+        ui.postDelayed(() -> {
+            if (webs.get(w.key) != w || w.tries != n || w.loaded || !w.error.isEmpty()) return;
+            w.stopLoading();
+            failed(w, "It isn't answering. The phone may be offline, or this address works only at home.", true);
+        }, 15_000);
+    }
+
+    /** A page didn't load. `reach`: nothing answered, so the hub's other address may. */
+    void failed(HubWeb w, String why, boolean reach) {
+        if (w.window() && !w.loaded) { Toast.makeText(this, why, Toast.LENGTH_LONG).show(); ui.post(() -> drop(w)); return; }
+        w.error = why;
+        w.reach = reach;
+        if (!w.key.startsWith("srv:") && reach) {
+            dead.add(base);
+            // Over to the other address by itself only when it's https, which proves it's the hub.
+            // On a strange network anyone could answer at a plain http one, so that takes a tap.
+            String o = other();
+            if (!w.loaded && o != null && o.startsWith("https://")) {
+                Toast.makeText(this, "Trying " + o, Toast.LENGTH_SHORT).show();
+                ui.post(() -> useAddress(o));
+                return;
+            }
+        }
+        if (w.key.equals(cur)) { update(); showTrouble(w); }
+    }
+
+    /** The hub's other address, when it hasn't failed as well. */
+    private String other() {
+        for (String o : Hub.addresses(this)) if (!o.equals(base) && !dead.contains(o)) return o;
+        return null;
+    }
+
+    private void showTrouble(HubWeb w) {
+        trouble.removeAllViews();
+        Ui.add(trouble, Ui.text(this, w.key.startsWith("srv:") || !HubUrl.inside(base, w.target) ? "This page didn't open" : "Can't open " + base.replaceFirst("^https?://", ""), 20, R.color.text, true), 0);
+        Ui.add(trouble, Ui.text(this, w.error, 15, R.color.dim, false), 8);
+        Button again = Ui.button(this, "Try again", true);
+        again.setOnClickListener(v -> { dead.clear(); w.go(w.target); update(); });
+        Ui.add(trouble, again, 20);
+        if (w.key.startsWith("srv:")) {
+            Button edit = Ui.button(this, "Server and login", false);
+            edit.setOnClickListener(v -> Servers.edit(this));
+            Ui.add(trouble, edit, 10);
+        } else {
+            for (String o : Hub.addresses(this)) {
+                if (!w.reach || o.equals(base)) continue;
+                Button use = Ui.button(this, "Use " + o, false);
+                use.setOnClickListener(v -> useAddress(o));
+                Ui.add(trouble, use, 10);
+                if (o.startsWith("http://")) Ui.add(trouble, Ui.text(this, "Only on your home network or VPN: this address isn't protected by https.", 13, R.color.dim, false), 6);
+            }
+            if (w.reach && Unlocker.setUp(this)) {
+                Button un = Ui.button(this, "Unlock the server", false);
+                un.setOnClickListener(v -> startActivity(new Intent(this, UnlockActivity.class)));
+                Ui.add(trouble, un, 10);
+            }
+            Button set = Ui.button(this, "Hub addresses", false);
+            set.setOnClickListener(v -> startActivity(new Intent(this, HubActivity.class)));
+            Ui.add(trouble, set, 10);
+        }
+        trouble.setVisibility(View.VISIBLE);
+    }
+
+    /** Uses the hub at its other address. Each address has its own sign-in, as in any browser. */
+    void useAddress(String to) {
+        String at = where();
+        forgetHub();
+        base = to;
+        open(known(at) ? at : home(), false);
+    }
+
+    /** Takes every section of the hub away; Shelf servers without a hub stay. */
+    private void forgetHub() {
+        for (HubWeb w : new ArrayList<>(webs.values())) {
+            if (w.key.startsWith("srv:")) continue;
+            webs.remove(w.key);
+            pages.removeView(w);
+            w.destroy();
+        }
+        kept.keySet().removeIf(k -> !k.startsWith("srv:"));
+        signedOut = false;
+        wanted = null;
+        cur = "";
+        trouble.setVisibility(View.GONE);
+    }
+
+    /** Android ended the web views' process, or it crashed. Open again what was showing. */
+    void gone(HubWeb w, boolean crash) {
+        if (webs.get(w.key) != w) return;
+        if (!w.at().isEmpty() && !isSignIn(w.at())) kept.put(w.key, new String[]{w.at(), name(w.key)});
+        String at = where();
+        boolean here = w.key.equals(cur), again = crash && SystemClock.elapsedRealtime() - lastGone < 20_000;
+        webs.remove(w.key);
+        pages.removeView(w);
+        w.destroy();
+        if (!here) return;
+        cur = "";
+        lastGone = SystemClock.elapsedRealtime();
+        if (!again) { ui.post(() -> open(known(at) ? at : home(), false)); return; }
+        HubWeb x = add(w.key, w.base, w.shelf);
+        x.target = kept.containsKey(w.key) ? kept.remove(w.key)[0] : base + "/";
+        cur = w.key;
+        failed(x, "This page keeps closing. The phone may be short of memory.", false);
+    }
+
+    // ---------- the hub's menu, and signing out ----------
+
+    void menuOpened() { if (!signedOut) loadMenu(true); }
+
+    private long menuAt;
+
+    private void loadMenu(boolean now) {
+        if (base.isEmpty() || !now && SystemClock.elapsedRealtime() - menuAt < 60_000 && menuAt > 0) return;
+        menuAt = SystemClock.elapsedRealtime();
+        String at = base;
+        Ui.IO.execute(() -> {
+            try {
+                JSONObject me = Hub.call(at, "GET", "/api/me", null);
+                runOnUiThread(() -> {
+                    if (!at.equals(base) || signedOut || isDestroyed()) return;
+                    Hub.saveMe(this, me);
+                    Hub.used(this, null);
+                    update();
+                });
+            } catch (Exception ignored) { } // the menu stays as it was; the page itself says what's wrong
+        });
+    }
+
+    void saveOrder(List<Hub.Item> menu) {
+        JSONArray ids = new JSONArray();
+        for (Hub.Item it : menu) ids.put(it.id);
+        String at = base;
+        Ui.IO.execute(() -> {
+            String fail = null;
+            try {
+                JSONObject out = Hub.call(at, "PUT", "/api/menu", new JSONObject().put("order", ids));
+                Hub.saveMe(this, Hub.call(at, "GET", "/api/me", null).put("menu", out.getJSONArray("menu")));
+            } catch (Exception e) { fail = e.getMessage(); }
+            String f = fail;
+            runOnUiThread(() -> { if (f != null) Toast.makeText(this, f, Toast.LENGTH_LONG).show(); if (!isDestroyed()) drawer.refresh(); });
+        });
+    }
+
+    void confirmSignOut() {
+        new AlertDialog.Builder(this).setTitle("Sign out of the hub?")
+                .setMessage("The hub's pages and apps close here. Sync folders, clipboard sync, codes and unlocking have their own sign-in and go on.")
+                .setPositiveButton("Sign out", (d, w) -> {
+                    String at = base;
+                    forgetHub();
+                    stack.clear();
+                    Hub.forget(this);
+                    progress.setVisibility(View.VISIBLE);
+                    title.setText("Signing out…");
+                    Ui.IO.execute(() -> { Hub.signOut(at); runOnUiThread(() -> { if (!isDestroyed() && cur.isEmpty()) open("#/home", false); }); });
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    // ---------- approving this app's own sign-in ----------
+
+    /**
+     * The hub's sign-in page asked this phone to let it in. The request comes from this app, so
+     * the prompt opens right here instead of as a notification. It's the same prompt: it needs
+     * your fingerprint, and the phone's key signs the answer. The token only fetches the prompt.
+     */
+    void approveHere(Uri u) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("s71hub:approve\\?(request|prompt)=([A-Za-z0-9_-]{1,80})").matcher(u.toString());
+        if (!m.matches()) return;
+        if (!Unlocker.setUp(this) || !ClipClient.signedIn(this)) {
+            Toast.makeText(this, "This phone can't approve sign-ins yet. Set it up in the menu, under Unlock the server.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String field = m.group(1).equals("request") ? "login" : "id", id = m.group(2);
+        Ui.IO.execute(() -> {
+            JSONObject p = null;
+            for (int t = 0; t < 4 && p == null; t++) {
+                try {
+                    JSONArray a = Unlocker.get(ClipClient.hub(this) + "/api/approvals", ClipClient.token(this)).optJSONArray("pending");
+                    for (int i = 0; a != null && i < a.length(); i++) if (id.equals(a.getJSONObject(i).optString(field))) p = a.getJSONObject(i);
+                } catch (Exception ignored) { }
+                if (p == null) SystemClock.sleep(700);
+            }
+            JSONObject f = p;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (f == null) { Toast.makeText(this, "Approve it from the notification", Toast.LENGTH_LONG).show(); return; }
+                Prompts.here = f.optString("id");
+                Prompts.clear(this, Prompts.here);
+                startActivity(new Intent(this, PromptActivity.class).putExtra("prompt", f.toString()).putExtra("answer", "me").putExtra("here", true));
+            });
+        });
+    }
+
+    // ---------- links out, files, full screen ----------
+
+    void openOutside(Uri u) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); }
+        catch (Exception e) { Toast.makeText(this, "No app on this phone opens that link", Toast.LENGTH_SHORT).show(); }
+    }
+
+    void download(HubWeb w, String url, String disposition, String mime) {
+        WebSave.start(this, w, url, disposition, mime);
+        if (w.window() && !w.loaded) ui.post(() -> drop(w)); // a new tab that was only a file
+    }
+
+    boolean choose(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams p) {
+        if (fileCallback != null) fileCallback.onReceiveValue(null);
+        fileCallback = cb;
+        Set<String> types = new LinkedHashSet<>();
+        for (String t : p.getAcceptTypes()) for (String x : t.split(",")) {
+            x = x.trim();
+            if (x.startsWith(".")) x = String.valueOf(MimeTypeMap.getSingleton().getMimeTypeFromExtension(x.substring(1).toLowerCase(java.util.Locale.ROOT)));
+            if (!x.isEmpty()) types.add(x.contains("/") ? x : "*/*"); // a kind Android has no name for: show every file
+        }
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(types.size() == 1 ? types.iterator().next() : "*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() != WebChromeClient.FileChooserParams.MODE_OPEN);
+        if (types.size() > 1 && !types.contains("*/*")) i.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
+        try { startActivityForResult(Intent.createChooser(i, "Upload to the hub"), PICK_FILES); }
+        catch (Exception e) { fileCallback = null; return false; }
+        return true;
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != PICK_FILES || fileCallback == null) return;
+        List<Uri> out = new ArrayList<>();
+        if (res == RESULT_OK && data != null) {
+            if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) out.add(data.getClipData().getItemAt(i).getUri());
+            else if (data.getData() != null) out.add(data.getData());
+        }
+        // The app that answers picks the address: it mustn't point at this app's own files.
+        out.removeIf(u -> u == null || !"content".equals(u.getScheme()) || String.valueOf(u.getAuthority()).contains(getPackageName()));
+        fileCallback.onReceiveValue(out.isEmpty() ? null : out.toArray(new Uri[0]));
+        fileCallback = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] p, int[] r) { if (req == WebAsks.REQ) asks.result(); }
+
+    void fullscreen(View v, WebChromeClient.CustomViewCallback cb) {
+        if (fullscreen != null) { cb.onCustomViewHidden(); return; }
+        fullscreen = v;
+        fullscreenDone = cb;
+        v.setBackgroundColor(0xFF000000);
+        root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        content.setVisibility(View.INVISIBLE);
+        systemBars(false);
+        root.requestApplyInsets();
+    }
+
+    void endFullscreen() {
+        if (fullscreen == null) return;
+        root.removeView(fullscreen);
+        fullscreen = null;
+        content.setVisibility(View.VISIBLE);
+        systemBars(true);
+        root.requestApplyInsets();
+        if (fullscreenDone != null) fullscreenDone.onCustomViewHidden();
+        fullscreenDone = null;
+    }
+
     @SuppressWarnings("deprecation")
     private void systemBars(boolean show) {
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
+        if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController c = getWindow().getInsetsController();
             if (c == null) return;
             if (show) c.show(WindowInsets.Type.systemBars());
@@ -189,310 +845,28 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         }
     }
 
-    @Override
-    protected void onActivityResult(int req, int res, Intent data) {
-        super.onActivityResult(req, res, data);
-        if (req != PICK_FILES || fileCallback == null) return;
-        Uri[] out = null;
-        if (res == RESULT_OK && data != null) {
-            if (data.getClipData() != null) {
-                out = new Uri[data.getClipData().getItemCount()];
-                for (int i = 0; i < out.length; i++) out[i] = data.getClipData().getItemAt(i).getUri();
-            } else if (data.getData() != null) out = new Uri[]{data.getData()};
+    /** Pulling a page down from its top: the arrow follows the finger, and letting go far enough down reloads. */
+    void pull(HubWeb w, float down, boolean end) {
+        float full = Ui.dp(this, 150);
+        if (!w.key.equals(cur) || end || down <= 0) {
+            puller.setVisibility(View.GONE);
+            if (end && down >= full && w.key.equals(cur)) w.reload();
+            return;
         }
-        fileCallback.onReceiveValue(out);
-        fileCallback = null;
+        float f = Math.min(1, down / full);
+        puller.setVisibility(View.VISIBLE);
+        puller.setTranslationY(f * Ui.dp(this, 64) - Ui.dp(this, 42));
+        puller.setRotation(f * 300);
+        puller.setAlpha(f < 1 ? .35f + f * .4f : 1f);
     }
 
-    @Override
-    public boolean onCreateOptionsMenu(Menu menu) {
-        boolean casting = tvs != null && tvs.active();
-        menu.add(0, 5, 0, casting ? "Casting to " + tvs.tv.name() : "Play on a TV")
-                .setIcon(casting ? R.drawable.ic_cast_on : R.drawable.ic_cast).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-        menu.add(0, 1, 0, "Sync folders").setIcon(R.drawable.ic_sync).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-        menu.add(0, 2, 0, "Sync folders");
-        menu.add(0, 3, 0, "Server and login");
-        menu.add(0, 7, 0, "Clipboard sync");
-        menu.add(0, 8, 0, "Timeline");
-        menu.add(0, 6, 0, "Mirror whole screen");
-        menu.add(0, 4, 0, "Reload");
-        return true;
-    }
+    // ---------- TV ----------
 
     @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        switch (item.getItemId()) {
-            case 1: case 2:
-                startActivity(new Intent(this, MainActivity.class));
-                return true;
-            case 7:
-                startActivity(new Intent(this, ClipActivity.class));
-                return true;
-            case 8:
-                startActivity(new Intent(this, TimelineActivity.class));
-                return true;
-            case 3:
-                startActivity(new Intent(this, LoginActivity.class));
-                return true;
-            case 5:
-                showPicker();
-                return true;
-            case 6:
-                mirrorScreen();
-                return true;
-            case 4:
-                web.reload();
-                return true;
-        }
-        return super.onOptionsItemSelected(item);
-    }
+    public void onTvChanged() { if (tv != null) tv.changed(); }
 
-    @Override
-    public void onBackPressed() {
-        if (fullscreen != null) web.getWebChromeClient().onHideCustomView();
-        else if (web.canGoBack()) web.goBack();
-        else super.onBackPressed();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (tvs != null) { tvs.addListener(this); onTvChanged(); }
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        if (tvs != null) tvs.removeListener(this);
-    }
-
-    // ---- servers ---------------------------------------------------------------
-
-    private View buildTitle() {
-        LinearLayout row = Ui.row(this);
-        android.widget.ImageView logo = new android.widget.ImageView(this);
-        logo.setImageResource(R.mipmap.ic_launcher);
-        logo.setContentDescription("Shelf");
-        int s = Ui.dp(this, 30);
-        row.addView(logo, new LinearLayout.LayoutParams(s, s));
-        TextView name = Ui.text(this, "Shelf", 18, R.color.text, true);
-        name.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 10), 0);
-        row.addView(name);
-        Prefs.Server cur = Prefs.current(this);
-        TextView pick = Ui.text(this, (cur == null ? "Server" : cur.label()) + "  ▾", 14, R.color.text, false);
-        pick.setSingleLine(true);
-        pick.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        pick.setMaxWidth(getResources().getDisplayMetrics().widthPixels * 2 / 5);
-        pick.setBackground(Ui.rounded(this, R.color.panel, R.color.line, 16));
-        pick.setPadding(Ui.dp(this, 12), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
-        pick.setContentDescription("Server: " + (cur == null ? "" : cur.label()) + ". Tap to switch servers");
-        pick.setOnClickListener(this::showServerMenu);
-        row.addView(pick);
-        return row;
-    }
-
-    private void showServerMenu(View anchor) {
-        android.widget.PopupMenu pm = new android.widget.PopupMenu(this, anchor);
-        List<Prefs.Server> all = Prefs.servers(this);
-        Prefs.Server cur = Prefs.current(this);
-        for (int i = 0; i < all.size(); i++) {
-            Prefs.Server s = all.get(i);
-            pm.getMenu().add(1, 100 + i, i, s.label()).setChecked(cur != null && s.id == cur.id);
-        }
-        pm.getMenu().setGroupCheckable(1, true, true);
-        pm.getMenu().add(2, 1, 100, "Add a server…");
-        if (cur != null) {
-            pm.getMenu().add(2, 2, 101, "Edit this server…");
-            pm.getMenu().add(2, 3, 102, "Remove this server…");
-        }
-        pm.setOnMenuItemClickListener(item -> {
-            int id = item.getItemId();
-            if (id >= 100) {
-                Prefs.Server s = all.get(id - 100);
-                if (cur == null || s.id != cur.id) Servers.open(this, s.id);
-            } else if (id == 1) Servers.add(this);
-            else if (id == 2) Servers.edit(this);
-            else if (id == 3) Servers.confirmRemove(this, cur);
-            return true;
-        });
-        pm.show();
-    }
-
-    // ---- TV casting ------------------------------------------------------------
-
-    /** Called by the Shelf web page (see castApp in app.js). */
-    private class Bridge {
-        @JavascriptInterface
-        public String state() { return tvs.stateJson(); }
-
-        @JavascriptInterface
-        public void cast(String json) {
-            runOnUiThread(() -> {
-                try {
-                    JSONObject j = new JSONObject(json);
-                    String path = j.getString("path"), name = j.optString("name", path);
-                    boolean convert = j.optBoolean("convert");
-                    if (tvs.active()) tvs.cast(path, name, convert);
-                    else { pendingPath = path; pendingName = name; pendingConvert = convert; showPicker(); }
-                } catch (Exception ignored) {}
-            });
-        }
-
-        @JavascriptInterface
-        public void pick() { runOnUiThread(BrowseActivity.this::showPicker); }
-    }
-
-    private View buildTvBar() {
-        tvBar = Ui.column(this);
-        tvBar.setBackgroundColor(Ui.color(this, R.color.panel));
-        int p = Ui.dp(this, 12);
-        tvBar.setPadding(p, p / 2, p, p / 2);
-        tvTitle = Ui.text(this, "", 14, R.color.text, true);
-        tvTitle.setSingleLine(true);
-        tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        tvBar.addView(tvTitle);
-        tvNote = Ui.text(this, "", 12, R.color.dim, false);
-        tvBar.addView(tvNote);
-        tvSeek = new SeekBar(this);
-        tvSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {}
-            @Override public void onStartTrackingTouch(SeekBar s) { seeking = true; }
-            @Override public void onStopTrackingTouch(SeekBar s) { seeking = false; tvs.seek(s.getProgress() * 1000L); }
-        });
-        tvBar.addView(tvSeek, new LinearLayout.LayoutParams(-1, Ui.dp(this, 36)));
-        LinearLayout row = Ui.row(this);
-        tvPlay = small("Pause", true);
-        tvPlay.setOnClickListener(v -> tvs.playPause());
-        Button stop = small("Stop", false);
-        stop.setOnClickListener(v -> tvs.stop());
-        Button down = small("Vol −", false);
-        down.setOnClickListener(v -> tvs.volume(-1));
-        Button up = small("Vol +", false);
-        up.setOnClickListener(v -> tvs.volume(+1));
-        Button change = small("TV", false);
-        change.setOnClickListener(v -> showPicker());
-        for (Button b : new Button[]{tvPlay, stop, down, up, change}) row.addView(b, Ui.weight(this, b == tvPlay ? 0 : 6));
-        tvBar.addView(row);
-        tvBar.setVisibility(View.GONE);
-        return tvBar;
-    }
-
-    private Button small(String label, boolean primary) {
-        Button b = Ui.button(this, label, primary);
-        b.setMinHeight(Ui.dp(this, 40));
-        b.setMinimumHeight(Ui.dp(this, 40));
-        b.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
-        b.setTextSize(13);
-        return b;
-    }
-
-    private static String clock(long ms) {
-        long s = ms / 1000;
-        return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
-                : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
-    }
-
-    @Override
-    public void onTvChanged() {
-        if (tvBar == null) return;
-        boolean active = tvs.active() || !tvs.busy.isEmpty();
-        if (fullscreen == null) tvBar.setVisibility(active || !tvs.note.isEmpty() ? View.VISIBLE : View.GONE);
-        TvRenderer t = tvs.tv;
-        TvRenderer.Status s = tvs.status;
-        String head = !tvs.busy.isEmpty() ? tvs.busy
-                : t == null ? "Not casting"
-                : (tvs.title.isEmpty() ? "Connected to " + t.name() + ": open a photo, video or song" : tvs.title + "  ·  " + t.name());
-        tvTitle.setText(head);
-        String line = tvs.note;
-        if (line.isEmpty() && t != null && !tvs.title.isEmpty()) {
-            line = (s.state.equals("PLAYING") ? "Playing" : s.state.equals("PAUSED") ? "Paused" : s.state.equals("BUFFERING") ? "Loading" : "Stopped")
-                    + (s.durationMs > 0 ? "  " + clock(s.positionMs) + " / " + clock(s.durationMs) : "")
-                    + (tvs.converted ? "  ·  converted for the TV" : "");
-        }
-        tvNote.setText(line);
-        tvNote.setTextColor(Ui.color(this, tvs.note.isEmpty() ? R.color.dim : R.color.danger));
-        boolean canSeek = t != null && t.canSeek() && s.durationMs > 0;
-        tvSeek.setVisibility(canSeek ? View.VISIBLE : View.GONE);
-        if (canSeek && !seeking) {
-            tvSeek.setMax((int) (s.durationMs / 1000));
-            tvSeek.setProgress((int) (s.positionMs / 1000));
-        }
-        tvPlay.setText("PLAYING".equals(s.state) ? "Pause" : "Play");
-        boolean nowActive = tvs.active();
-        if (nowActive != lastActive) {
-            lastActive = nowActive;
-            invalidateOptionsMenu(); // the top-bar TV button shows whether a TV is connected
-            web.evaluateJavascript("window.shelfCastChanged && shelfCastChanged(" + tvs.stateJson() + ")", null);
-        }
-    }
-
-    /** Lists TVs as they are found on the Wi-Fi. */
-    private void showPicker() {
-        List<TvRenderer> found = new ArrayList<>();
-        List<String> rows = new ArrayList<>();
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, rows);
-        Runnable refresh = () -> {
-            rows.clear();
-            for (TvRenderer t : found) rows.add(t.name() + "   ·   " + t.kind());
-            rows.add("Mirror the whole screen (Android's own casting)");
-            if (tvs.active()) rows.add("Stop casting to " + tvs.tv.name());
-            adapter.notifyDataSetChanged();
-        };
-        refresh.run();
-        LinearLayout box = Ui.column(this);
-        int p = Ui.dp(this, 20);
-        box.setPadding(p, p / 2, p, 0);
-        TextView hint = Ui.text(this, "Searching this Wi-Fi for Chromecasts, Google and Android TVs, DLNA TVs (Samsung, LG, Sony, Panasonic, Philips…) and Rokus.", 13, R.color.dim, false);
-        box.addView(hint);
-        ProgressBar spin = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        spin.setIndeterminate(true);
-        box.addView(spin);
-        ListView list = new ListView(this);
-        list.setAdapter(adapter);
-        box.addView(list, new LinearLayout.LayoutParams(-1, Ui.dp(this, 320)));
-        AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Play on a TV").setView(box)
-                .setNegativeButton("Close", null).create();
-        TvDiscovery disc = new TvDiscovery(this, tv -> runOnUiThread(() -> {
-            for (TvRenderer t : found) if (t.id().equals(tv.id())) return;
-            found.add(tv);
-            refresh.run();
-        }));
-        list.setOnItemClickListener((a, v, i, id) -> {
-            dlg.dismiss();
-            if (i < found.size()) {
-                tvs.connect(found.get(i), pendingPath, pendingName, pendingConvert);
-                pendingPath = null;
-            } else if (i == found.size()) {
-                mirrorScreen();
-            } else {
-                tvs.stop();
-            }
-        });
-        dlg.setOnDismissListener(d -> disc.stop());
-        dlg.show();
-        disc.start();
-        // Say so if nothing turns up.
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            if (!dlg.isShowing()) return;
-            spin.setVisibility(View.GONE);
-            if (found.isEmpty()) hint.setText("No TVs found yet. The TV must be on and on the same Wi-Fi as this phone. AirPlay-only TVs and Fire TV cannot be reached from Android; use screen mirroring or the Shelf web page in Safari instead.");
-        }, 9000);
-    }
-
-    /** Opens Android's own screen casting (Miracast, Smart View, Google Cast screen). */
-    private void mirrorScreen() {
-        String[] actions = {android.provider.Settings.ACTION_CAST_SETTINGS, "android.settings.WIFI_DISPLAY_SETTINGS"};
-        for (String a : actions) {
-            try { startActivity(new Intent(a)); return; } catch (Exception ignored) {}
-        }
-        Intent smartView = getPackageManager().getLaunchIntentForPackage("com.samsung.android.smartmirroring");
-        if (smartView != null) { startActivity(smartView); return; }
-        Toast.makeText(this, "Open Quick Settings and tap Screen cast, Smart View or Screen mirroring", Toast.LENGTH_LONG).show();
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (web != null) web.destroy();
-        super.onDestroy();
+    private void castChanged() {
+        update();
+        for (HubWeb w : webs.values()) w.castChanged(tv.stateJson());
     }
 }

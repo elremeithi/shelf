@@ -126,7 +126,7 @@ public class ClipService extends Service {
                     return;
                 }
                 post(CH_ITEMS, 7102, new Notification.Builder(this, CH_ITEMS).setSmallIcon(R.drawable.ic_clip)
-                        .setContentTitle("Clipboard sync stopped").setContentText("This phone was signed out of the hub. Open Shelf to sign in again.")
+                        .setContentTitle("Clipboard sync stopped").setContentText("This phone was signed out of the hub. Open S71 Hub to sign in again, under Clipboard sync.")
                         .setContentIntent(PendingIntent.getActivity(this, 1, new Intent(this, ClipActivity.class), PendingIntent.FLAG_IMMUTABLE))
                         .setAutoCancel(true).build());
                 stopSelf();

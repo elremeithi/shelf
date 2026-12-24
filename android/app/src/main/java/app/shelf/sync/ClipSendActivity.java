@@ -37,7 +37,7 @@ public class ClipSendActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         if (!ClipClient.signedIn(this)) {
-            Toast.makeText(this, "Sign in to the hub first: Shelf → Clipboard sync", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Sign in to the hub first: S71 Hub → menu → Clipboard sync", Toast.LENGTH_LONG).show();
             startActivity(new Intent(this, ClipActivity.class));
             finish();
             return;
@@ -109,6 +109,13 @@ public class ClipSendActivity extends Activity {
         if (link() != null) {
             labels.add("DialDeck: add as a speed dial");
             acts.add(this::toDialDeck);
+        }
+        if (link() != null) for (Hub.Item it : Hub.menu(this)) if (it.id.equals("browser")) {
+            labels.add("Isolated browser: open the link on the server");
+            acts.add(() -> { // the hub's page shows the link and asks first
+                startActivity(BrowseActivity.at(this, "#/browser").putExtra("isolate", link()));
+                finish();
+            });
         }
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(sUri != null ? "Share " + (sName == null ? "the file" : sName) : "Share to S71 Hub")

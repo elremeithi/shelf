@@ -20,6 +20,9 @@ final class Prompts {
 
     static final String CH = "prompts";
 
+    /** The prompt this app is already showing for its own sign-in: no notification for that one. */
+    static volatile String here = "";
+
     static void channel(Context c) {
         NotificationChannel ch = new NotificationChannel(CH, "Hub prompts", NotificationManager.IMPORTANCE_HIGH);
         ch.setDescription("New sign-ins and ransomware alerts from the S71 Hub, with That was me, Block and Panic");
@@ -34,6 +37,7 @@ final class Prompts {
         if (!Unlocker.setUp(c)) return;
         channel(c);
         String id = p.optString("id");
+        if (id.equals(here)) return;
         boolean held = p.optBoolean("held");
         JSONArray ans = p.optJSONArray("answers");
         Notification.Builder b = new Notification.Builder(c, CH).setSmallIcon(R.drawable.ic_clip)

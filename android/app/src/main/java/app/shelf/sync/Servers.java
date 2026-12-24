@@ -10,10 +10,10 @@ import java.util.List;
 final class Servers {
     private Servers() {}
 
-    /** Opens the browser on another saved server. */
+    /** Opens the app at a saved server (the hub's own Shelf: at its section in the menu). */
     static void open(Activity a, long id) {
         Prefs.setCurrent(a, id);
-        a.startActivity(new Intent(a, BrowseActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        a.startActivity(BrowseActivity.at(a, "srv:" + id).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
     }
 
     static void add(Activity a) { a.startActivity(new Intent(a, LoginActivity.class).putExtra("add", true)); }
@@ -36,8 +36,7 @@ final class Servers {
                         Db.get(a).delete(p.id);
                     }
                     Prefs.remove(a, s.id);
-                    List<Prefs.Server> left = Prefs.servers(a);
-                    Intent next = new Intent(a, left.isEmpty() ? LoginActivity.class : BrowseActivity.class)
+                    Intent next = new Intent(a, BrowseActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                     a.startActivity(next);
                 })

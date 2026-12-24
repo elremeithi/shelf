@@ -18,7 +18,7 @@ public class ClipTile extends TileService {
         boolean ready = ClipClient.signedIn(this) && ClipClient.on(this);
         t.setState(ready ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         t.setLabel("Send clipboard");
-        if (Build.VERSION.SDK_INT >= 29) t.setSubtitle(ready ? "to your PC" : "Sign in in Shelf");
+        if (Build.VERSION.SDK_INT >= 29) t.setSubtitle(ready ? "to your PC" : "Sign in in the app");
         t.updateTile();
     }
 

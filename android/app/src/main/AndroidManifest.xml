@@ -29,6 +29,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.location.network" android:required="false" />
+    <!-- For the hub's pages in the web view: asked only when a page of the hub wants them, and only then used. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Only for saving downloads from the web view on Android 8 and 9. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
@@ -41,11 +47,16 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
-        <!-- The app opens on the server's files; sync folders are one menu tap away. -->
+        <!-- What pages do in the web view isn't reported to anyone. -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+
+        <!-- The hub: its menu, pages and apps. Kept under this name, which home-screen icons point at. -->
         <activity
             android:name=".BrowseActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize">
+            android:theme="@style/AppTheme.Shell"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize|density|uiMode|fontScale|locale|layoutDirection">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -55,6 +66,7 @@
             android:name=".MainActivity"
             android:label="Sync folders"
             android:parentActivityName=".BrowseActivity" />
+        <activity android:name=".HubActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".LoginActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".PairActivity" android:windowSoftInputMode="adjustResize" />
 
@@ -109,7 +121,7 @@
         <service
             android:name=".CodeListener"
             android:exported="true"
-            android:label="Shelf: send one-time codes to your PC"
+            android:label="S71 Hub: send one-time codes to your PC"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

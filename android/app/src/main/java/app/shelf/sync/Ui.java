@@ -20,7 +20,7 @@ import android.widget.TextView;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Small helpers for building the screens in code, in Shelf's colours. */
+/** Small helpers for building the screens in code, in the hub's colours. */
 final class Ui {
     private Ui() {}
 
@@ -53,7 +53,7 @@ final class Ui {
         b.setAllCaps(false);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(primary ? 0xFF1A1203 : color(c, R.color.text));
+        b.setTextColor(color(c, primary ? R.color.ink : R.color.text));
         GradientDrawable bg = rounded(c, primary ? R.color.accent : R.color.panel, primary ? 0 : R.color.line, 10);
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
         b.setStateListAnimator(null);

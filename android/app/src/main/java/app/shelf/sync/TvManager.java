@@ -1,6 +1,5 @@
 package app.shelf.sync;
 
-import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -16,12 +15,11 @@ public final class TvManager {
 
     private static TvManager instance;
 
-    public static synchronized TvManager get(Context c) {
-        if (instance == null) instance = new TvManager(c.getApplicationContext());
+    public static synchronized TvManager get() {
+        if (instance == null) instance = new TvManager();
         return instance;
     }
 
-    private final Context ctx;
     private final ExecutorService cmd = Executors.newSingleThreadExecutor(); // commands run in order
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
@@ -33,7 +31,7 @@ public final class TvManager {
     private volatile String lastPath = "";
     private volatile boolean polling;
 
-    private TvManager(Context ctx) { this.ctx = ctx; }
+    private TvManager() { }
 
     public void addListener(Listener l) { listeners.add(l); }
 
@@ -54,7 +52,7 @@ public final class TvManager {
     }
 
     /** Connects to a TV, then plays the item if one is given. */
-    public void connect(TvRenderer t, String path, String name, boolean convert) {
+    public void connect(TvRenderer t, ShelfClient from, String path, String name, boolean convert) {
         TvRenderer old = tv;
         busy = "Connecting to " + t.name();
         note = "";
@@ -67,7 +65,7 @@ public final class TvManager {
                 busy = "";
                 changed();
                 startPolling();
-                if (path != null) castNow(path, name, convert);
+                if (path != null) castNow(from, path, name, convert);
             } catch (Exception e) {
                 busy = "";
                 note = "Could not connect: " + e.getMessage();
@@ -76,21 +74,21 @@ public final class TvManager {
         });
     }
 
-    public void cast(String path, String name, boolean convert) {
+    public void cast(ShelfClient from, String path, String name, boolean convert) {
         if (tv == null) return;
         if (path.equals(lastPath) && !convert && !converted && "PLAYING".equals(status.state)) return; // already on screen
-        cmd.execute(() -> castNow(path, name, convert));
+        cmd.execute(() -> castNow(from, path, name, convert));
     }
 
-    private void castNow(String path, String name, boolean convert) {
+    private void castNow(ShelfClient from, String path, String name, boolean convert) {
         TvRenderer t = tv;
         if (t == null) return;
         busy = "Sending " + name + " to " + t.name();
         note = "";
         changed();
         try {
-            JSONObject link = Prefs.client(ctx).castLink(path);
-            TvPlayer.Played p = TvPlayer.play(t, Prefs.client(ctx).baseUrl(), link, name, convert, Thread::sleep);
+            JSONObject link = from.castLink(path);
+            TvPlayer.Played p = TvPlayer.play(t, from.baseUrl(), link, name, convert, Thread::sleep);
             title = name;
             lastPath = path;
             converted = p.converted;

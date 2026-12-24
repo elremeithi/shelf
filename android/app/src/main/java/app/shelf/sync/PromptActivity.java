@@ -25,6 +25,7 @@ public class PromptActivity extends SignActivity {
         page = Ui.page(this);
         Ui.add(page, Ui.text(this, p.optString("title", "Hub prompt"), 20, R.color.text, true), 8);
         Ui.add(page, Ui.text(this, p.optString("text"), 15, R.color.dim, false), 8);
+        if (here()) Ui.add(page, Ui.text(this, "You started this sign-in in this app. Your fingerprint, face or PIN lets it in.", 15, R.color.text, false), 8);
         err = Ui.text(this, "", 14, R.color.danger, false);
         Ui.add(page, err, 10);
         String id = p.optString("id");
@@ -52,6 +53,9 @@ public class PromptActivity extends SignActivity {
         else if ("me".equals(pre) && held) me.performClick();
     }
 
+    /** Opened by this app's own sign-in page (BrowseActivity.approveHere), not from a notification. */
+    private boolean here() { return getIntent().getBooleanExtra("here", false); }
+
     private void confirmPanic(String id) {
         new android.app.AlertDialog.Builder(this).setTitle("Lock the server down?")
                 .setMessage("Internet, file sharing and containers stop until you unlock it.")
@@ -71,6 +75,7 @@ public class PromptActivity extends SignActivity {
             runOnUiThread(() -> {
                 if (f != null) { err.setText(f); return; }
                 Prompts.clear(this, id);
+                if (here()) { finish(); return; } // back to the sign-in page, which goes on by itself
                 page = Ui.page(this);
                 Ui.add(page, Ui.text(this, r, 22, R.color.text, true), 8);
                 Button close = Ui.button(this, "Close", false);

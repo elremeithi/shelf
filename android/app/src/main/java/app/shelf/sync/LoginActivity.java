@@ -25,7 +25,7 @@ public class LoginActivity extends Activity {
         super.onCreate(b);
         boolean add = getIntent().getBooleanExtra("add", false) || !Prefs.configured(this);
         editing = add ? null : Prefs.current(this);
-        setTitle(editing != null ? "Edit server" : Prefs.configured(this) ? "Add a server" : "Connect to Shelf");
+        setTitle(editing != null ? "Edit server" : Prefs.configured(this) ? "Add a server" : "Connect to a Shelf server");
         LinearLayout page = Ui.page(this);
 
         Ui.add(page, Ui.text(this, "Enter the address you open Shelf with in a browser, and the login set on the server.", 15, R.color.dim, false), 8);
@@ -40,6 +40,8 @@ public class LoginActivity extends Activity {
             label.setText(editing.name);
             url.setText(editing.url);
             user.setText(editing.user);
+        } else if (!Hub.usual(this).isEmpty() && !Prefs.configured(this)) {
+            url.setText(Hub.usual(this) + "/app/shelf"); // sync folders with the hub's own Shelf
         }
         Ui.add(page, Ui.text(this, "Name", 13, R.color.dim, true), 20);
         Ui.add(page, label, 6);

@@ -55,7 +55,7 @@ final class ClipWatch {
     static String state(Context c) {
         if (!wanted(c)) return "Off";
         if (!shizukuRunning()) return "Waiting for Shizuku: open Shizuku and start it";
-        if (!shizukuAllowed()) return "Shizuku hasn't allowed Shelf yet";
+        if (!shizukuAllowed()) return "Shizuku hasn't allowed S71 Hub yet";
         if (!overlayAllowed(c)) return "Waiting for \"Display over other apps\"";
         return thread != null && thread.isAlive() ? "On: copies go to your other devices at once" : "Starting…";
     }
