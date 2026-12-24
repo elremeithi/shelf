@@ -32,9 +32,6 @@ import java.util.Collections;
  * in the browser. It holds a browser's sign-in (a cookie) and nothing of the phone's.
  */
 final class HubWeb extends WebView {
-    /** What the page's own links may use besides the web. Never intent: or file:, which reach into the phone. */
-    private static final String NOT_OPENED = "javascript|file|content|data|blob|about|intent|android-app|s71hub|filesystem|view-source";
-
     final String key;  // hub | app:<id> | win:<n> | srv:<id>
     final String base; // only addresses under this one load here
     private final BrowseActivity a;
@@ -182,10 +179,7 @@ final class HubWeb extends WebView {
     }
 
     private void outside(Uri u, boolean tapped) {
-        String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(java.util.Locale.ROOT);
-        boolean web = scheme.equals("http") || scheme.equals("https");
-        if (scheme.isEmpty() || scheme.matches(NOT_OPENED) || !web && !tapped) return;
-        a.openOutside(u);
+        if (HubUrl.leaves(u.toString(), tapped)) a.openOutside(u);
     }
 
     // ---------- what pages may ask for ----------

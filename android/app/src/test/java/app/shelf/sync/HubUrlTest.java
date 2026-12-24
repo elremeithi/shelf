@@ -101,4 +101,16 @@ public class HubUrlTest {
         assertNull(HubUrl.section(h + "/app/shelf/files/a.jpg", "win:2", apps));
         assertEquals("app:shelf", HubUrl.section(h + "/app/shelf/", "win:2", apps));
     }
+
+    @Test
+    public void onlyAFewKindsOfLinksLeaveTheApp() {
+        assertTrue(HubUrl.leaves("https://example.org/", false));
+        for (String u : new String[]{"davx5://hub.example.com/dav/", "caldav://hub.example.com/dav/", "DAVX5://x", "mailto:a@example.com", "magnet:?xt=urn:btih:0"}) {
+            assertTrue(u, HubUrl.leaves(u, true));
+            assertFalse(u + " without a tap", HubUrl.leaves(u, false));
+        }
+        for (String u : new String[]{"intent://x#Intent;scheme=https;end", "file:///sdcard/a", "content://app.shelf.sync.clipimages/1", "javascript:alert(1)", "data:text/html,x",
+                "blob:https://hub.example.com/1", "about:blank", "s71hub:approve?request=1", "android-app://x", "market://x", "caldavs://x", "xdavx5://x", ""})
+            assertFalse(u, HubUrl.leaves(u, true));
+    }
 }

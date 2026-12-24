@@ -70,6 +70,16 @@ final class HubUrl {
     }
 
     /**
+     * Whether a link that doesn't open inside may open another app: web addresses in the browser,
+     * and after a tap the few kinds that hub pages use (calendars and contacts, mail, phone,
+     * torrents). Nothing else: intent: and file: links, say, reach into the phone.
+     */
+    static boolean leaves(String url, boolean tapped) {
+        if (url.matches("(?is)https?://.*")) return true;
+        return tapped && url.matches("(?is)(davx5|caldav|mailto|tel|sms|geo|magnet):.*");
+    }
+
+    /**
      * The section of the app that a link inside the hub belongs to: "login", "open" (a link for the
      * isolated browser), a page like "#/settings", or an app like "app:shelf". Null: it stays in
      * the section it was tapped in. `apps` has each app's key and path; `here` is this section.
