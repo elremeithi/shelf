@@ -32,6 +32,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -77,7 +78,8 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     private boolean front; // the app is what's on the screen
 
     private FrameLayout root, pages;
-    private LinearLayout content, trouble;
+    private LinearLayout content;
+    private ScrollView trouble; // says why a page didn't open, and what to do
     private Drawer drawer;
     private TextView title;
     private ImageView castBtn, panicBtn, puller;
@@ -225,10 +227,8 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
 
         pages = new FrameLayout(this);
         pages.setBackgroundColor(getColor(R.color.bg));
-        trouble = Ui.column(this);
-        trouble.setGravity(Gravity.CENTER_VERTICAL);
-        int p = Ui.dp(this, 24);
-        trouble.setPadding(p, p, p, p);
+        trouble = new ScrollView(this);
+        trouble.setFillViewport(true);
         trouble.setVisibility(View.GONE);
         pages.addView(trouble, new FrameLayout.LayoutParams(-1, -1));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -383,7 +383,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
                 if (!key.equals("#/home")) wanted = key;
             } else if (!w.error.isEmpty() || !w.loaded || !HubUrl.path(w.at()).equals("/")) {
                 w.go(base + "/" + key);
-            } else if (!HubUrl.page(w.at()).equals(key)) {
+            } else if (!HubUrl.page(w.at()).equals(key) || remember && was.equals(key) && cur.equals("hub") && !w.at().endsWith(key)) { // picked again on a page below it: its first page
                 w.entry = -1; // set again when the page has changed
                 w.evaluateJavascript("location.hash = " + JSONObject.quote(key.substring(1)), null);
             }
@@ -605,31 +605,36 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
 
     private void showTrouble(HubWeb w) {
         trouble.removeAllViews();
-        Ui.add(trouble, Ui.text(this, w.key.startsWith("srv:") || !HubUrl.inside(base, w.target) ? "This page didn't open" : "Can't open " + base.replaceFirst("^https?://", ""), 20, R.color.text, true), 0);
-        Ui.add(trouble, Ui.text(this, w.error, 15, R.color.dim, false), 8);
+        LinearLayout box = Ui.column(this);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        int pad = Ui.dp(this, 24);
+        box.setPadding(pad, pad, pad, pad);
+        trouble.addView(box);
+        Ui.add(box, Ui.text(this, w.key.startsWith("srv:") || !HubUrl.inside(base, w.target) ? "This page didn't open" : "Can't open " + base.replaceFirst("^https?://", ""), 20, R.color.text, true), 0);
+        Ui.add(box, Ui.text(this, w.error, 15, R.color.dim, false), 8);
         Button again = Ui.button(this, "Try again", true);
         again.setOnClickListener(v -> { dead.clear(); w.go(w.target); update(); });
-        Ui.add(trouble, again, 20);
+        Ui.add(box, again, 20);
         if (w.key.startsWith("srv:")) {
             Button edit = Ui.button(this, "Server and login", false);
             edit.setOnClickListener(v -> Servers.edit(this));
-            Ui.add(trouble, edit, 10);
+            Ui.add(box, edit, 10);
         } else {
             for (String o : Hub.addresses(this)) {
                 if (!w.reach || o.equals(base)) continue;
                 Button use = Ui.button(this, "Use " + o, false);
                 use.setOnClickListener(v -> useAddress(o));
-                Ui.add(trouble, use, 10);
-                if (o.startsWith("http://")) Ui.add(trouble, Ui.text(this, "Only on your home network or VPN: this address isn't protected by https.", 13, R.color.dim, false), 6);
+                Ui.add(box, use, 10);
+                if (o.startsWith("http://")) Ui.add(box, Ui.text(this, "Only on your home network or VPN: this address isn't protected by https.", 13, R.color.dim, false), 6);
             }
             if (w.reach && Unlocker.setUp(this)) {
                 Button un = Ui.button(this, "Unlock the server", false);
                 un.setOnClickListener(v -> startActivity(new Intent(this, UnlockActivity.class)));
-                Ui.add(trouble, un, 10);
+                Ui.add(box, un, 10);
             }
             Button set = Ui.button(this, "Hub addresses", false);
             set.setOnClickListener(v -> startActivity(new Intent(this, HubActivity.class)));
-            Ui.add(trouble, set, 10);
+            Ui.add(box, set, 10);
         }
         trouble.setVisibility(View.VISIBLE);
     }

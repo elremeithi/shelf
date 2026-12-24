@@ -144,7 +144,7 @@ public class ClipActivity extends Activity {
     private void drawSignIn() {
         Ui.add(page, Ui.text(this, "Copy on your PC, paste on your phone, and the other way round. One-time codes from your messages pop up on your PC with a Copy button.", 15, R.color.dim, false), 8);
         Prefs.Server s = Prefs.current(this);
-        String hubGuess = ClipClient.hub(this).isEmpty() && s != null ? ClipClient.hubFromShelf(s.url) : ClipClient.hub(this);
+        String hubGuess = !ClipClient.hub(this).isEmpty() ? ClipClient.hub(this) : !Hub.usual(this).isEmpty() || s == null ? Hub.usual(this) : ClipClient.hubFromShelf(s.url);
         EditText hub = Ui.input(this, "hub.example.com", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         hub.setText(hubGuess);
         EditText user = Ui.input(this, "Hub user");

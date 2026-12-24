@@ -1,6 +1,7 @@
 # Publishes "S71 Hub for Android <versionName>" (tag android-v<versionName>) whenever main has an
-# Android versionName with no release yet (the file is still shelf-android-*.apk: the hub looks for that name): bump versionCode and versionName in
-# android/app/build.gradle and push. Run it by hand too: Actions -> android -> Run workflow.
+# Android versionName with no release yet: bump versionCode and versionName in
+# android/app/build.gradle and push. The file is still shelf-android-*.apk, the name the hub
+# looks for. Run it by hand too: Actions -> android -> Run workflow.
 #
 # The APK is signed with YOUR release key, which lives only in these repository secrets
 # (Settings -> Secrets and variables -> Actions). Use the same key every time, or phones
