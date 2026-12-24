@@ -21,6 +21,14 @@
          to read a copy needs "Display over other apps". Shizuku turns it on. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- Timeline: where the phone goes, sent only to the user's own hub. Android's own
+         LocationManager (GPS and network), not Google Play services. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
     <!-- Only for saving downloads from the web view on Android 8 and 9. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
@@ -91,6 +99,13 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Live clipboard sync with the user's own server: copies and one-time codes from the user's PC arrive at once." />
         </service>
+        <!-- Timeline recording. -->
+        <activity android:name=".TimelineActivity" android:label="Timeline"
+            android:parentActivityName=".BrowseActivity" />
+        <service
+            android:name=".TimelineService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <service
             android:name=".CodeListener"
             android:exported="true"

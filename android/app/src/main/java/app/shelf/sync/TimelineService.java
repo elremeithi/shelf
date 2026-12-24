@@ -1,0 +1,275 @@
+package app.shelf.sync;
+
+import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Records where the phone is for the hub's Timeline (instead of Google Timeline) and sends the
+ * points to the hub in batches. It runs as a foreground service with a quiet notification.
+ *
+ * Only Android's own LocationManager is used (GPS, and the network provider where the phone has
+ * one), never Google Play services. To save battery it has two speeds: while moving, a point
+ * about every minute or 20 m from GPS; once the phone has stayed put for 5 minutes, GPS goes off
+ * and only the network provider (Wi-Fi and cell towers) is asked, every 5 minutes or 50 m, until
+ * the phone moves again. Points other apps get anyway (navigation, the camera) are taken too, for
+ * free. Points wait on the phone (TimelineStore) when it's offline and go when it's back.
+ */
+public class TimelineService extends Service implements LocationListener {
+    static final String TAG = "ShelfTimeline";
+    static final String CH = "timeline_service";
+    static final int ID = 7201;
+
+    private static final long MOVING_MS = 60_000, STILL_MS = 5 * 60_000, STILL_AFTER = 5 * 60_000;
+    private static final float MOVING_M = 20, STILL_M = 50;
+    private static final long UPLOAD_EVERY = 15 * 60_000;
+    private static final int BATCH = 1000;
+
+    static volatile String state = "Off";
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private static final AtomicBoolean uploading = new AtomicBoolean(); // one upload at a time, or a batch could be dropped twice
+    private LocationManager lm;
+    private boolean moving, running;
+    private Location anchor, last;
+    private long lastMoveAt, nextUpload, backoff = 60_000;
+    private ConnectivityManager.NetworkCallback netCb;
+
+    // ---------- settings ----------
+
+    static SharedPreferences sp(Context c) { return c.getSharedPreferences("timeline", Context.MODE_PRIVATE); }
+
+    static boolean on(Context c) { return sp(c).getBoolean("on", false); }
+
+    static boolean allowed(Context c) {
+        return c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    static boolean fine(Context c) { return c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
+
+    /** "Allow all the time": needed to start again by itself after a restart (Android 10 and later). */
+    static boolean background(Context c) {
+        return Build.VERSION.SDK_INT < 29 || c.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Starts or stops recording, as the switch and the permissions say. */
+    static void sync(Context c) {
+        Intent i = new Intent(c, TimelineService.class);
+        if (on(c) && ClipClient.signedIn(c) && allowed(c)) {
+            try {
+                c.startForegroundService(i);
+            } catch (Exception e) {
+                Log.w(TAG, "cannot start the timeline now: " + e);
+                state = "Waiting: open Shelf once to start recording";
+            }
+        } else {
+            c.stopService(i);
+            state = !on(c) ? "Off" : !ClipClient.signedIn(c) ? "Not signed in to the hub" : "Waiting for location access";
+        }
+    }
+
+    // ---------- the service ----------
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    static void channel(Context c) {
+        NotificationChannel ch = new NotificationChannel(CH, "Timeline recording", NotificationManager.IMPORTANCE_MIN);
+        ch.setShowBadge(false);
+        c.getSystemService(NotificationManager.class).createNotificationChannel(ch);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        channel(this);
+        Notification n = new Notification.Builder(this, CH)
+                .setSmallIcon(R.drawable.ic_place)
+                .setContentTitle("Timeline is on")
+                .setContentText("Recording where you go, for your hub only")
+                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, TimelineActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                .setOngoing(true)
+                .build();
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            else startForeground(ID, n);
+        } catch (Exception e) { // no location access, or started from the background without "all the time"
+            Log.w(TAG, "start: " + e);
+            state = "Can't record: allow location access for Shelf";
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (!on(this) || !ClipClient.signedIn(this) || !allowed(this)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (!running) {
+            running = true;
+            lm = getSystemService(LocationManager.class);
+            lastMoveAt = SystemClock.elapsedRealtime();
+            setMoving(true);
+            watchNetwork();
+            main.postDelayed(tick, 60_000);
+            upload();
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        main.removeCallbacks(tick);
+        if (lm != null) lm.removeUpdates(this);
+        if (netCb != null) {
+            try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCb); } catch (Exception ignored) { }
+        }
+        if (!on(this)) state = "Off";
+        upload(); // what's left, if the hub answers
+        super.onDestroy();
+    }
+
+    /** Once a minute: drop to the slow speed when still, and send what's waiting when it's time. */
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            if (moving && SystemClock.elapsedRealtime() - lastMoveAt > STILL_AFTER) setMoving(false);
+            if (SystemClock.elapsedRealtime() >= nextUpload) upload();
+            main.postDelayed(this, 60_000);
+        }
+    };
+
+    private void setMoving(boolean m) {
+        moving = m;
+        lm.removeUpdates(this);
+        boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER) && fine(this);
+        boolean net = lm.getAllProviders().contains(LocationManager.NETWORK_PROVIDER) && lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        try {
+            if (m) {
+                if (gps) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, MOVING_MS, MOVING_M, this, Looper.getMainLooper());
+                if (net) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, MOVING_MS, MOVING_M, this, Looper.getMainLooper());
+            } else if (net) {
+                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, STILL_MS, STILL_M, this, Looper.getMainLooper());
+            } else if (gps) { // no network location on this phone (no Google or microG): slow GPS
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, STILL_MS, STILL_M, this, Looper.getMainLooper());
+            }
+            lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 30_000, MOVING_M, this, Looper.getMainLooper());
+        } catch (SecurityException e) {
+            state = "Can't record: allow location access for Shelf";
+            return;
+        }
+        if (!gps && !net) state = "Location is off on this phone";
+        else state = m ? "Recording (moving)" : "Recording (still: saving battery)";
+    }
+
+    @Override
+    public void onLocationChanged(Location l) {
+        if (l == null || !running) return;
+        float acc = l.hasAccuracy() ? l.getAccuracy() : 1000;
+        if (acc > 2000) return;
+        long t = l.getTime();
+        // the same moment twice (GPS and passive), or a worse point right after a good one
+        if (last != null && (t <= last.getTime() || (t - last.getTime() < 15_000 && acc >= last.getAccuracy()))) return;
+        float speed = l.hasSpeed() ? l.getSpeed() : Float.NaN;
+        if (acc <= 200) {
+            float d = anchor == null ? Float.MAX_VALUE : anchor.distanceTo(l);
+            if (d > Math.max(50, acc) || (!Float.isNaN(speed) && speed > 1.5f)) {
+                lastMoveAt = SystemClock.elapsedRealtime();
+                anchor = l;
+                if (!moving && (d > 150 || (!Float.isNaN(speed) && speed > 1.5f))) setMoving(true);
+            }
+        }
+        last = l;
+        TimelineStore.add(this, TimelineStore.line(t, l.getLatitude(), l.getLongitude(), acc, speed,
+                l.hasAltitude() ? l.getAltitude() : Double.NaN, battery()));
+        sp(this).edit().putLong("lastPoint", t).apply();
+        if (TimelineStore.size(this) >= 200 && SystemClock.elapsedRealtime() >= nextUpload) upload();
+    }
+
+    // Older Androids call these; without them a provider switched off would crash the service there.
+    @Override public void onProviderEnabled(String p) { if (running) setMoving(moving); }
+    @Override public void onProviderDisabled(String p) { if (running) setMoving(moving); }
+    @Override public void onStatusChanged(String p, int s, Bundle b) { }
+
+    private int battery() {
+        try {
+            int v = getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            return v >= 0 && v <= 100 ? v : -1;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** Sends at once when the phone gets a connection back. */
+    private void watchNetwork() {
+        netCb = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network n) {
+                main.post(() -> { backoff = 60_000; nextUpload = 0; if (TimelineStore.size(TimelineService.this) > 0) upload(); });
+            }
+        };
+        try { getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(netCb); } catch (Exception e) { netCb = null; }
+    }
+
+    // ---------- sending ----------
+
+    /** Sends everything waiting, a batch at a time; on failure tries again later, waiting longer each time. */
+    void upload() { upload(getApplicationContext(), this); }
+
+    private static void upload(Context c, TimelineService svc) {
+        if (!uploading.compareAndSet(false, true)) return;
+        Ui.IO.execute(() -> {
+            String err = null;
+            try {
+                if (!ClipClient.signedIn(c)) { err = "Not signed in to the hub"; return; }
+                ClipClient cl = ClipClient.of(c);
+                for (int guard = 0; guard < 200; guard++) {
+                    List<String> batch = TimelineStore.peek(c, BATCH);
+                    if (batch.isEmpty()) break;
+                    cl.timelinePoints(batch);
+                    TimelineStore.drop(c, batch.size());
+                    sp(c).edit().putLong("lastUpload", System.currentTimeMillis()).remove("lastError").apply();
+                }
+            } catch (ClipClient.SignedOut e) {
+                err = "This phone was signed out of the hub";
+            } catch (Exception e) {
+                err = e.getMessage() == null ? "Can't reach the hub" : e.getMessage();
+            } finally {
+                final String fe = err;
+                if (fe != null) sp(c).edit().putString("lastError", fe).apply();
+                uploading.set(false);
+                if (svc != null) {
+                    svc.main.post(() -> {
+                        long now = SystemClock.elapsedRealtime();
+                        if (fe == null) { svc.backoff = 60_000; svc.nextUpload = now + UPLOAD_EVERY; }
+                        else { svc.nextUpload = now + svc.backoff; svc.backoff = Math.min(svc.backoff * 2, 60 * 60_000); }
+                    });
+                }
+            }
+        });
+    }
+
+    /** "Send now" on the Timeline screen. */
+    static void uploadNow(Context c) { upload(c.getApplicationContext(), null); }
+}

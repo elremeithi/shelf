@@ -1,0 +1,254 @@
+package app.shelf.sync;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.util.Log;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import rikka.shizuku.Shizuku;
+
+/**
+ * Timeline: the switch, what it's doing, and the permissions it needs. Location access is asked
+ * in Android's two steps (while using the app, then "Allow all the time" so it starts again by
+ * itself after a restart). With Shizuku, one tap grants both and lets Shelf run in the
+ * background, without the trip through Settings.
+ */
+public class TimelineActivity extends Activity {
+    static final int REQ_FG = 21, REQ_BG = 22, SHIZUKU_REQ = 7102;
+
+    private LinearLayout page;
+    private TextView status;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (status != null) status.setText(statusText());
+            h.postDelayed(this, 3000);
+        }
+    };
+
+    private final Shizuku.OnRequestPermissionResultListener shizukuResult = (code, result) -> {
+        if (code != SHIZUKU_REQ) return;
+        if (result == PackageManager.PERMISSION_GRANTED) Ui.IO.execute(this::grantWithShizuku);
+        else runOnUiThread(() -> Toast.makeText(this, "Shizuku didn't allow it; use the buttons below instead", Toast.LENGTH_LONG).show());
+    };
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        setTitle("Timeline");
+        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
+        try { Shizuku.addRequestPermissionResultListener(shizukuResult); } catch (Throwable ignored) { }
+        if (getIntent().getBooleanExtra("turnOn", false)) turnOn();
+        draw();
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { Shizuku.removeRequestPermissionResultListener(shizukuResult); } catch (Throwable ignored) { }
+        super.onDestroy();
+    }
+
+    @Override public boolean onNavigateUp() { finish(); return true; }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        TimelineService.sync(this); // permissions may have changed in Settings
+        draw();
+        h.post(tick);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        h.removeCallbacks(tick);
+    }
+
+    // ---------- turning it on ----------
+
+    private void turnOn() {
+        TimelineService.sp(this).edit().putBoolean("on", true).apply();
+        if (!TimelineService.allowed(this)) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_FG);
+            return;
+        }
+        TimelineService.sync(this);
+        draw();
+    }
+
+    /** Step two: "Allow all the time". Android 11 and later show it as a page in Settings. */
+    private void askBackground() {
+        if (Build.VERSION.SDK_INT < 29) return;
+        if (Build.VERSION.SDK_INT >= 30)
+            Toast.makeText(this, "Pick \"Allow all the time\", then come back", Toast.LENGTH_LONG).show();
+        requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, REQ_BG);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == REQ_FG && TimelineService.allowed(this)) TimelineService.sync(this);
+        if (code == REQ_FG && !TimelineService.allowed(this))
+            Toast.makeText(this, "Without location access Timeline can't record", Toast.LENGTH_LONG).show();
+        if (code == REQ_BG) TimelineService.sync(this);
+        draw();
+    }
+
+    // ---------- Shizuku ----------
+
+    private void shizukuTap() {
+        if (!ClipWatch.shizukuRunning()) {
+            Toast.makeText(this, "Start Shizuku first, then tap this again", Toast.LENGTH_LONG).show();
+            Intent i = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+            if (i != null) startActivity(i);
+            return;
+        }
+        if (!ClipWatch.shizukuAllowed()) {
+            Shizuku.requestPermission(SHIZUKU_REQ); // the answer comes to shizukuResult
+            return;
+        }
+        Ui.IO.execute(this::grantWithShizuku);
+    }
+
+    /** Grants location (all the time) and turns off battery limits for Shelf, as the shell. */
+    private void grantWithShizuku() {
+        String pkg = getPackageName();
+        String[][] cmds = {
+                {"pm", "grant", pkg, Manifest.permission.ACCESS_FINE_LOCATION},
+                {"pm", "grant", pkg, Manifest.permission.ACCESS_COARSE_LOCATION},
+                Build.VERSION.SDK_INT >= 29 ? new String[]{"pm", "grant", pkg, Manifest.permission.ACCESS_BACKGROUND_LOCATION} : null,
+                {"dumpsys", "deviceidle", "whitelist", "+" + pkg},
+                {"cmd", "appops", "set", pkg, "RUN_ANY_IN_BACKGROUND", "allow"},
+        };
+        for (String[] c : cmds) {
+            if (c == null) continue;
+            try { ClipWatch.shell(c); } catch (Exception e) { Log.w(TimelineService.TAG, "shizuku " + c[0] + ": " + e); }
+        }
+        runOnUiThread(() -> {
+            boolean ok = TimelineService.allowed(this) && TimelineService.background(this) && batteryFree();
+            Toast.makeText(this, ok ? "Done: location all the time, no battery limits" : "Shizuku couldn't set everything; use the buttons below", Toast.LENGTH_LONG).show();
+            TimelineService.sync(this);
+            draw();
+        });
+    }
+
+    private boolean batteryFree() { return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()); }
+
+    // ---------- the screen ----------
+
+    private String statusText() {
+        int waiting = TimelineStore.size(this);
+        long sent = TimelineService.sp(this).getLong("lastUpload", 0), point = TimelineService.sp(this).getLong("lastPoint", 0);
+        String err = TimelineService.sp(this).getString("lastError", "");
+        StringBuilder s = new StringBuilder(TimelineService.on(this) ? TimelineService.state : "Off");
+        s.append("\n").append(waiting == 0 ? "Nothing waiting to be sent" : waiting + " point" + (waiting == 1 ? "" : "s") + " waiting to be sent");
+        if (point > 0) s.append("\nLast point ").append(Ui.ago(point));
+        if (sent > 0) s.append(" · last sent ").append(Ui.ago(sent));
+        if (!err.isEmpty() && waiting > 0) s.append("\nNot sent yet: ").append(err).append(". It tries again by itself.");
+        return s.toString();
+    }
+
+    private void draw() {
+        page = Ui.page(this);
+        Ui.add(page, Ui.text(this, "Your own location history, instead of Google Timeline. Shelf records where this phone goes and sends it to your hub, where each day shows on a map with your stays and trips. Nothing goes anywhere else.", 15, R.color.dim, false), 8);
+
+        if (!ClipClient.signedIn(this)) {
+            Ui.add(page, Ui.text(this, "First sign this phone in to the hub, under Clipboard sync.", 15, R.color.text, false), 16);
+            Button sign = Ui.button(this, "Sign in to the hub", true);
+            sign.setOnClickListener(v -> startActivity(new Intent(this, ClipActivity.class)));
+            Ui.add(page, sign, 10);
+            return;
+        }
+
+        LinearLayout top = Ui.card(this);
+        status = Ui.text(this, statusText(), 15, R.color.text, false);
+        top.addView(status);
+        Ui.add(page, top, 12);
+
+        LinearLayout row = Ui.row(this);
+        LinearLayout txt = Ui.column(this);
+        txt.addView(Ui.text(this, "Record my location", 16, R.color.text, false));
+        txt.addView(Ui.text(this, "About once a minute while you move, every few minutes while you're still. Uses GPS and Android's own network location, not Google's.", 13, R.color.dim, false));
+        row.addView(txt, Ui.weight(this, 0));
+        Switch sw = new Switch(this);
+        sw.setChecked(TimelineService.on(this));
+        sw.setContentDescription("Record my location");
+        sw.setOnCheckedChangeListener((v, on) -> {
+            if (on) { turnOn(); return; }
+            TimelineService.sp(this).edit().putBoolean("on", false).apply();
+            TimelineService.sync(this);
+            draw();
+        });
+        row.addView(sw);
+        row.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        Ui.add(page, row, 12);
+
+        boolean on = TimelineService.on(this);
+        boolean fg = TimelineService.allowed(this), bg = TimelineService.background(this), bat = batteryFree();
+        if (on && (!fg || !bg || !bat)) {
+            if (ClipWatch.shizukuRunning() || getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api") != null) {
+                LinearLayout sh = Ui.card(this);
+                sh.addView(Ui.text(this, "With Shizuku, one tap allows location all the time and lets Shelf run in the background, with no trip through Settings.", 14, R.color.text, false));
+                Button b = Ui.button(this, "Allow everything with Shizuku", true);
+                b.setOnClickListener(v -> shizukuTap());
+                Ui.add(sh, b, 10);
+                Ui.add(page, sh, 12);
+            }
+            if (!fg) step("Allow location", "Android asks first for location while you use Shelf.", v -> requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_FG));
+            else if (!TimelineService.fine(this)) step("Allow precise location", "Only approximate location is allowed, so stays are rough. In the next screen pick Precise.", v -> requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_FG));
+            if (fg && !bg) step("Allow all the time", "So recording starts again by itself after the phone restarts. In Android's screen, pick \"Allow all the time\".", v -> askBackground());
+            if (!bat) step("Let it run in the background", "So Android doesn't pause it to save battery, and points reach the hub on time.", v -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) {
+                    startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                }
+            });
+        }
+
+        LinearLayout acts = Ui.row(this);
+        Button send = Ui.button(this, "Send now", false);
+        send.setOnClickListener(v -> { TimelineService.uploadNow(this); Toast.makeText(this, "Sending…", Toast.LENGTH_SHORT).show(); });
+        acts.addView(send, Ui.weight(this, 0));
+        Button open = Ui.button(this, "Open on the hub", false);
+        open.setOnClickListener(v -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ClipClient.hub(this) + "/#/timeline"))); } catch (Exception ignored) { }
+        });
+        acts.addView(open, Ui.weight(this, 8));
+        Ui.add(page, acts, 16);
+
+        Ui.add(page, Ui.text(this, "Points wait on this phone while it's offline and go to the hub when it's back. On the hub's Timeline page you can name places, open them in Organic Maps, OsmAnd or Vela Maps, and delete a day or everything.", 13, R.color.dim, false), 12);
+
+        if (TimelineStore.size(this) > 0) {
+            Button del = Ui.button(this, "Delete points not sent yet", false);
+            del.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                    .setMessage("Delete the " + TimelineStore.size(this) + " points on this phone that haven't reached the hub?")
+                    .setPositiveButton("Delete", (d, w) -> { TimelineStore.clear(this); draw(); })
+                    .setNegativeButton("Cancel", null).show());
+            Ui.add(page, del, 16);
+        }
+    }
+
+    private void step(String title, String desc, android.view.View.OnClickListener go) {
+        LinearLayout c = Ui.card(this);
+        c.addView(Ui.text(this, title, 16, R.color.text, true));
+        Ui.add(c, Ui.text(this, desc, 13, R.color.dim, false), 4);
+        Button b = Ui.button(this, title, false);
+        b.setOnClickListener(go);
+        Ui.add(c, b, 10);
+        Ui.add(page, c, 10);
+    }
+}
