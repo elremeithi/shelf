@@ -51,6 +51,7 @@ jobs:
       - name: Start a hub, the emulator, and build both versions
         run: |
           set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends imagemagick >/dev/null
           mkdir -p "$RUNNER_TEMP/cfg" "$RUNNER_TEMP/files/Photos"
           convert -size 640x480 gradient:orange-navy "$RUNNER_TEMP/files/Photos/sunset.jpg"
           docker run -d --name hub -p 8080:8080 -e HUB_PASSWORD="$HUB_PASSWORD" -e TZ=UTC -v "$RUNNER_TEMP/cfg:/config" -v "$RUNNER_TEMP/files:/data/shelf" "ghcr.io/${GITHUB_REPOSITORY_OWNER}/s71-hub:latest"
