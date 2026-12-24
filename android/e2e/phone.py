@@ -281,6 +281,7 @@ def the_menu_further_down():
     """... and the server's pages further down"""
     for want in ("Sync folders", "Clipboard sync", "Unlock the server", "Settings", "Sign out"):
         scroll_to(want)
+    shot("menu-further-down")
     key("KEYCODE_BACK")
     expect_title("Home")
 
@@ -452,18 +453,21 @@ def dark_and_large():
 
 
 def keyboard():
-    """The keyboard leaves the field you type in visible"""
-    sh(f"ime enable {IME}; ime set {IME}")
+    """The keyboard comes up, the page makes room for it, and the field you type in stays visible"""
+    def page():
+        return max((n for n in screen() if n.cls == "WebView"), key=lambda n: n.box[3])
+
     if there("Use your password"):
         tap(wait("Use your password"), 2)
-    f = [n for n in screen() if n.cls == "EditText"][-1]
-    tap(f, 5)
-    shown = "mInputShown=true" in sh("dumpsys input_method", check=False)
+    before = page().box[3]
+    sh(f"settings put secure show_ime_with_hard_keyboard 1; ime enable {IME}; ime set {IME}")
+    time.sleep(2)
+    tap([n for n in screen() if n.cls == "EditText"][-1], 5)
     shot("keyboard")
-    top = min((n.box[1] for n in screen() if "inputmethod" in n.pkg), default=size()[1])
+    after = page().box[3]
     f = [n for n in screen() if n.cls == "EditText" and n.pkg == APP][-1]
-    assert shown, "no keyboard came up"
-    assert f.box[3] <= top + 5, f"the field {f} is under the keyboard, which starts at {top}"
+    assert after < before - size()[1] * .15, f"the page didn't make room: it ended at {before} and now at {after}"
+    assert f.box[3] <= after, f"the field {f} is under the keyboard, which starts at {after}"
 
 
 def fresh():

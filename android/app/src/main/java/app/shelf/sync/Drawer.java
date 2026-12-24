@@ -42,7 +42,6 @@ final class Drawer extends FrameLayout {
         pane = new ScrollView(a);
         pane.setBackgroundColor(a.getColor(R.color.pane));
         pane.setClickable(true);
-        pane.setClipToPadding(false);
         pane.setElevation(Ui.dp(a, 8));
         list = Ui.column(a);
         list.setPadding(Ui.dp(a, 6), Ui.dp(a, 4), Ui.dp(a, 6), Ui.dp(a, 12));
