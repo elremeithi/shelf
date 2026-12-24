@@ -135,6 +135,20 @@ final class ClipClient {
 
     JSONObject list() throws IOException { return call("GET", "/api/clip", null, null); }
 
+    /**
+     * Sends points recorded for the hub's Timeline (lines from TimelineStore). The hub keeps each
+     * point once, by its time, so sending a batch again after a lost answer adds nothing.
+     */
+    JSONObject timelinePoints(List<String> lines) throws IOException {
+        StringBuilder b = new StringBuilder(lines.size() * 96 + 16).append("{\"points\":[");
+        for (int i = 0; i < lines.size(); i++) {
+            if (i > 0) b.append(',');
+            b.append(lines.get(i));
+        }
+        b.append("]}");
+        return call("POST", "/api/timeline/points", b.toString().getBytes(StandardCharsets.UTF_8), "application/json");
+    }
+
     // ---------- sharing into the hub's apps ----------
 
     /** Which share choices the hub offers: {"shelf": bool, "flowchat": bool}. */

@@ -213,6 +213,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         menu.add(0, 2, 0, "Sync folders");
         menu.add(0, 3, 0, "Server and login");
         menu.add(0, 7, 0, "Clipboard sync");
+        menu.add(0, 8, 0, "Timeline");
         menu.add(0, 6, 0, "Mirror whole screen");
         menu.add(0, 4, 0, "Reload");
         return true;
@@ -226,6 +227,9 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
                 return true;
             case 7:
                 startActivity(new Intent(this, ClipActivity.class));
+                return true;
+            case 8:
+                startActivity(new Intent(this, TimelineActivity.class));
                 return true;
             case 3:
                 startActivity(new Intent(this, LoginActivity.class));

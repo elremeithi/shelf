@@ -61,7 +61,7 @@ final class ClipWatch {
     }
 
     /** Runs a command as the shell through Shizuku and waits for it. */
-    private static int shell(String... cmd) throws Exception {
+    static int shell(String... cmd) throws Exception {
         Process p = newProcess(cmd);
         return p.waitFor();
     }

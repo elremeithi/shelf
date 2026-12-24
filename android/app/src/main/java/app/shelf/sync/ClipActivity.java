@@ -288,6 +288,28 @@ public class ClipActivity extends Activity {
             Ui.add(page, warn, 12);
         }
 
+        Ui.add(page, Ui.text(this, "Timeline", 13, R.color.dim, true), 22);
+        LinearLayout tl = Ui.row(this);
+        LinearLayout tlt = Ui.column(this);
+        tlt.addView(Ui.text(this, "Timeline", 16, R.color.text, false));
+        tlt.addView(Ui.text(this, "Your own location history on the hub, instead of Google Timeline. " + (TimelineService.on(this) ? TimelineService.state + "." : "Off."), 13, R.color.dim, false));
+        tl.addView(tlt, Ui.weight(this, 0));
+        Switch tsw = new Switch(this);
+        tsw.setChecked(TimelineService.on(this));
+        tsw.setContentDescription("Timeline");
+        tsw.setOnCheckedChangeListener((v, on) -> {
+            if (on) { startActivity(new Intent(this, TimelineActivity.class).putExtra("turnOn", true)); return; } // asks for location access there
+            TimelineService.sp(this).edit().putBoolean("on", false).apply();
+            TimelineService.sync(this);
+            draw();
+        });
+        tl.addView(tsw);
+        tl.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        Ui.add(page, tl, 4);
+        Button tlb = Ui.button(this, "Timeline settings", false);
+        tlb.setOnClickListener(v -> startActivity(new Intent(this, TimelineActivity.class)));
+        Ui.add(page, tlb, 6);
+
         Ui.add(page, Ui.text(this, "Panic button", 13, R.color.dim, true), 22);
         Button unlock = Ui.button(this, Unlocker.setUp(this) ? "Unlock the server from this phone" : "Set up unlocking from this phone", false);
         unlock.setOnClickListener(v -> startActivity(new Intent(this, UnlockActivity.class)));
