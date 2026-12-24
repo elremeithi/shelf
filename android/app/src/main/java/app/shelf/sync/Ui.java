@@ -65,8 +65,8 @@ final class Ui {
     static EditText input(Context c, String hint, int type) {
         EditText e = new EditText(c);
         e.setHint(hint);
-        e.setInputType(type);
         e.setSingleLine(true);
+        e.setInputType(type); // after setSingleLine, which would show a password as it's typed
         e.setTextColor(color(c, R.color.text));
         e.setHintTextColor(color(c, R.color.dim));
         e.setBackground(rounded(c, R.color.panel, R.color.line, 10));
@@ -98,9 +98,17 @@ final class Ui {
         return l;
     }
 
-    /** A scrolling page with comfortable margins, which also stays readable on tablets. */
+    /**
+     * A scrolling page with comfortable margins, which also stays readable on tablets. A screen
+     * that draws itself again keeps its scroll view: Android tells only the first one how much of
+     * it is under the title bar and the system bars (Android 15 and later draw apps behind those).
+     */
     static LinearLayout page(Activity a) {
-        ScrollView sv = new ScrollView(a);
+        ScrollView sv = a.findViewById(android.R.id.content) == null ? null : a.findViewById(android.R.id.content).findViewWithTag("page");
+        boolean drawn = sv != null;
+        if (drawn) { sv.removeAllViews(); sv.scrollTo(0, 0); } else sv = new ScrollView(a);
+        sv.setTag("page");
+        sv.setFitsSystemWindows(true);
         sv.setFillViewport(true);
         sv.setBackgroundColor(color(a, R.color.bg));
         LinearLayout outer = column(a);
@@ -110,7 +118,7 @@ final class Ui {
         content.setPadding(p, dp(a, 8), p, dp(a, 32));
         outer.addView(content, new LinearLayout.LayoutParams(Math.min(a.getResources().getDisplayMetrics().widthPixels, dp(a, 640)), ViewGroup.LayoutParams.WRAP_CONTENT));
         sv.addView(outer);
-        a.setContentView(sv);
+        if (!drawn) a.setContentView(sv);
         return content;
     }
 

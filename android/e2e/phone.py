@@ -44,11 +44,15 @@ class Node:
 
 
 def screen():
-    for _ in range(6):
+    for _ in range(8):
         out = adb("exec-out", "uiautomator dump /dev/tty 2>&1", check=False, timeout=40)
         m = re.search(r"<\?xml.*</hierarchy>", out, re.S)
         if m:
-            return [n for n in map(Node, ET.fromstring(m.group(0)).iter("node")) if n.seen]
+            nodes = [n for n in map(Node, ET.fromstring(m.group(0)).iter("node")) if n.seen]
+            if any(re.match("Allow S71 Hub to send you notifications", n.text) for n in nodes):  # Android's own question
+                tap(next(n for n in nodes if n.text == "Allow"))
+                continue
+            return nodes
         time.sleep(1)
     raise RuntimeError("the screen couldn't be read: " + out[:200])
 
@@ -125,6 +129,14 @@ def fine():
         raise RuntimeError("it says: " + "; ".join(bad))
 
 
+def form(first, bar):
+    """The top of a form isn't under the title bar, and its password isn't readable."""
+    nodes = screen()
+    t = next(n for n in nodes if n.text == bar)
+    f = next(n for n in nodes if re.match(first, n.text) and n is not t)
+    assert f.box[1] >= t.box[3], f"{f} is under the title {t}"
+
+
 def hub(method, path, body=None, cookie=None):
     r = urllib.request.Request(HUB + path, method=method, data=None if body is None else json.dumps(body).encode(),
                                headers={"X-S71": "1", "Content-Type": "application/json", **({"Cookie": cookie} if cookie else {})})
@@ -162,8 +174,6 @@ def step(f):
 def launch():
     sh(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {APP}/.BrowseActivity", timeout=90)
     time.sleep(2)
-    if there("Allow S71 Hub to send you notifications.*"):
-        tap(wait("Allow", cls="Button"))
 
 
 def menu(entry):
@@ -206,7 +216,7 @@ before = None
 
 
 def old_version_set_up():
-    """Shelf 1.12: connect to the hub's Shelf"""
+    """The version before: connect to the hub's Shelf"""
     global before
     adb("install", "-g", OLD, timeout=180)
     launch()
@@ -214,7 +224,7 @@ def old_version_set_up():
     f = [n for n in screen() if n.cls == "EditText"]
     write(f[1], SEEN + "/app/shelf")
     write([n for n in screen() if n.cls == "EditText"][2], "admin")
-    write([n for n in screen() if n.password][0], PASS)
+    write([n for n in screen() if n.cls == "EditText"][3], PASS)
     tap(wait("Connect", cls="Button"), 6)
     before = saved()
     assert before[0]["url"] == SEEN + "/app/shelf" and before[0]["user"] == "admin", before
@@ -368,6 +378,8 @@ def offline():
 def clipboard_sync():
     """Clipboard sync signs in with a sign-in of its own"""
     menu("Clipboard sync")
+    form("Copy on your PC", "Clipboard sync")
+    assert any(n.password for n in screen()), "the password can be read"
     go = scroll_to("Sign in")
     tap(go, 6)
     assert any("S71 Hub app" in s.get("device", "") and s.get("app") for s in hub("GET", "/api/sessions", cookie=web)[0]["sessions"]), "the phone isn't in the hub's list as an app"
@@ -388,6 +400,7 @@ def copied():
 def unlock_key():
     """The phone's key for approving and unlocking, after a PIN"""
     menu("Unlock the server")
+    form("If you press", "Unlock the server")
     write([n for n in screen() if n.password][0], PASS)
     tap(wait("Set up this phone", cls="Button"), 8)
     wait("The server isn't locked", 40)
@@ -437,6 +450,7 @@ def fresh():
     sh(f"pm clear {APP}")
     launch()
     wait("Connect", cls="Button")
+    form("The address you open", "Connect to your S71 Hub")
     write([n for n in screen() if n.cls == "EditText"][0], SEEN)
     tap(wait("Connect", cls="Button"), 6)
     wait("Username|Password|Approve on this phone", 60)
@@ -461,6 +475,8 @@ print("Android", sh("getprop ro.build.version.release").strip(), "WebView", re.s
 for f in (old_version_set_up, update, sign_in, the_menu, the_menu_further_down, shelf, flowchat, back, turned, upright, settings_page, pc_tools,
           download, came_back, offline, clipboard_sync, copied, unlock_key, approve, dark_and_large, fresh, keyboard):
     step(f)
+    if f in (old_version_set_up, update, sign_in) and results[-1][1]:
+        break  # nothing after it can work
 bad = [r for r in results if r[1]]
 print(f"\n{len(results) - len(bad)} of {len(results)} steps passed")
 for name, why in bad:
