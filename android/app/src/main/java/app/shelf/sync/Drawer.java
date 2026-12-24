@@ -70,12 +70,13 @@ final class Drawer extends FrameLayout {
         shade.animate().alpha(1).setDuration(180);
         pane.scrollTo(0, 0);
         pane.requestFocus();
-        a.menuOpened();
+        a.menuShown(true);
     }
 
     void close() {
         if (!open) return;
         open = false;
+        a.menuShown(false);
         pane.animate().translationX(-pane.getWidth()).setDuration(150).withEndAction(() -> { if (!open) setVisibility(GONE); });
         shade.animate().alpha(0).setDuration(150);
     }
@@ -115,12 +116,12 @@ final class Drawer extends FrameLayout {
         head();
         List<Hub.Item> menu = Hub.menu(a);
         boolean hub = !a.base.isEmpty(), in = hub && !a.signedOut;
-        if (!hub) row("hub_link", "Connect to your S71 Hub", null, () -> a.startActivity(new Intent(a, HubActivity.class)));
-        if (hub && !in) row("hub_key", "Sign in", "#/home", () -> a.open("#/home", true));
+        if (!hub) row(R.drawable.hub_link, "Connect to your S71 Hub", null, () -> a.startActivity(new Intent(a, HubActivity.class)));
+        if (hub && !in) row(R.drawable.hub_key, "Sign in", "#/home", () -> a.open("#/home", true));
         if (in) {
-            page("home", "Home", "#/home");
-            page("clip", "Clipboard", "#/clipboard");
-            if (Hub.me(a).optBoolean("assistant")) page("ai", "Assistant", "#/assistant");
+            page(R.drawable.hub_home, "Home", "#/home");
+            page(R.drawable.hub_clip, "Clipboard", "#/clipboard");
+            if (Hub.me(a).optBoolean("assistant")) page(R.drawable.hub_ai, "Assistant", "#/assistant");
             if (!menu.isEmpty()) {
                 LinearLayout h = title("Apps");
                 TextView edit = Ui.text(a, editing ? "Done" : "Edit order", 13, R.color.accent, false);
@@ -133,17 +134,17 @@ final class Drawer extends FrameLayout {
         }
 
         title("This phone");
-        row("ic_sync", "Sync folders", null, () -> a.startActivity(new Intent(a, Prefs.configured(a) ? MainActivity.class : LoginActivity.class)));
-        row("ic_clip", "Clipboard sync", null, () -> a.startActivity(new Intent(a, ClipActivity.class)));
-        row("ic_place", "Timeline recording", null, () -> a.startActivity(new Intent(a, TimelineActivity.class)));
-        row("ic_cast", "Play on a TV", null, () -> a.tv.pick());
-        row("ic_key", "Unlock the server", null, () -> a.startActivity(new Intent(a, UnlockActivity.class)));
+        row(R.drawable.ic_sync, "Sync folders", null, () -> a.startActivity(new Intent(a, Prefs.configured(a) ? MainActivity.class : LoginActivity.class)));
+        row(R.drawable.ic_clip, "Clipboard sync", null, () -> a.startActivity(new Intent(a, ClipActivity.class)));
+        row(R.drawable.ic_place, "Timeline recording", null, () -> a.startActivity(new Intent(a, TimelineActivity.class)));
+        row(R.drawable.ic_cast, "Play on a TV", null, () -> a.tv.pick());
+        row(R.drawable.ic_key, "Unlock the server", null, () -> a.startActivity(new Intent(a, UnlockActivity.class)));
 
         boolean first = true;
         for (String k : a.windows()) {
             if (first) title("Open windows");
             first = false;
-            row("hub_link", a.name(k), k, () -> a.open(k, true));
+            row(R.drawable.hub_link, a.name(k), k, () -> a.open(k, true));
         }
 
         first = true;
@@ -151,18 +152,18 @@ final class Drawer extends FrameLayout {
             if (Hub.isHubShelf(a, s)) continue;
             if (first) title("Shelf servers");
             first = false;
-            row("hub_shelf", s.label(), "srv:" + s.id, () -> a.open("srv:" + s.id, true));
+            row(R.drawable.hub_shelf, s.label(), "srv:" + s.id, () -> a.open("srv:" + s.id, true));
         }
 
         if (in) {
             title("Server");
-            page("backup", "Backup & restore", "#/backup");
-            page("globe", "Public page", "#/public");
-            page("power", "Server", "#/server");
-            page("shield", "Firewall", "#/firewall");
-            page("logs", "Logs", "#/logs");
-            page("settings", "Settings", "#/settings");
-            row("hub_out", "Sign out", null, a::confirmSignOut);
+            page(R.drawable.hub_backup, "Backup & restore", "#/backup");
+            page(R.drawable.hub_globe, "Public page", "#/public");
+            page(R.drawable.hub_power, "Server", "#/server");
+            page(R.drawable.hub_shield, "Firewall", "#/firewall");
+            page(R.drawable.hub_logs, "Logs", "#/logs");
+            page(R.drawable.hub_settings, "Settings", "#/settings");
+            row(R.drawable.hub_out, "Sign out", null, a::confirmSignOut);
         }
         TextView v = Ui.text(a, "S71 Hub app " + a.version(), 12, R.color.dim, false);
         v.setPadding(Ui.dp(a, 12), Ui.dp(a, 14), 0, 0);
@@ -195,7 +196,7 @@ final class Drawer extends FrameLayout {
     private void addresses(View at) {
         PopupMenu m = new PopupMenu(a, at);
         List<String> all = Hub.addresses(a);
-        for (int i = 0; i < all.size(); i++) m.getMenu().add(1, 100 + i, i, (i == 0 ? "Usual: " : "At home: ") + all.get(i)).setChecked(all.get(i).equals(a.base));
+        for (int i = 0; i < all.size(); i++) m.getMenu().add(1, 100 + i, i, all.get(i)).setChecked(all.get(i).equals(a.base));
         m.getMenu().setGroupCheckable(1, true, true);
         m.getMenu().add(2, 1, 50, "Change the hub's addresses…");
         m.setOnMenuItemClickListener(x -> {
@@ -208,7 +209,7 @@ final class Drawer extends FrameLayout {
 
     private void app(List<Hub.Item> menu, int i) {
         Hub.Item it = menu.get(i);
-        LinearLayout r = row("hub_" + it.id, it.name, it.key(), editing ? null : () -> a.open(it.key(), true));
+        LinearLayout r = row(Hub.icon(a, it.id), it.name, it.key(), editing ? null : () -> a.open(it.key(), true));
         if (!editing) {
             if (it.path.isEmpty()) return; // a page of the hub itself: always there
             View dot = new View(a);
@@ -237,15 +238,14 @@ final class Drawer extends FrameLayout {
 
     // ---------- lines ----------
 
-    private void page(String icon, String name, String key) { row("hub_" + icon, name, key, () -> a.open(key, true)); }
+    private void page(int icon, String name, String key) { row(icon, name, key, () -> a.open(key, true)); }
 
-    private LinearLayout row(String icon, String name, String key, Runnable tap) {
+    private LinearLayout row(int icon, String name, String key, Runnable tap) {
         LinearLayout r = Ui.row(a);
         r.setMinimumHeight(Ui.dp(a, 46));
         r.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 12), 0);
         ImageView ic = new ImageView(a);
-        int res = icon.startsWith("hub_") ? Hub.icon(a, icon.substring(4)) : getResources().getIdentifier(icon, "drawable", a.getPackageName());
-        ic.setImageDrawable(a.getDrawable(res).mutate());
+        ic.setImageResource(icon);
         boolean here = key != null && key.equals(a.where());
         ic.setColorFilter(a.getColor(here ? R.color.accent : R.color.text));
         r.addView(ic, new LinearLayout.LayoutParams(Ui.dp(a, 21), Ui.dp(a, 21)));

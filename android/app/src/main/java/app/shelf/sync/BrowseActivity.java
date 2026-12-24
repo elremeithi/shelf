@@ -74,6 +74,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     private String wanted;      // the section to go to once signed in
     private int windows;
     private long lastGone;
+    private boolean front; // the app is what's on the screen
 
     private FrameLayout root, pages;
     private LinearLayout content, trouble;
@@ -104,7 +105,11 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         Scheduler.scheduleAll(this);
-        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager cookies = CookieManager.getInstance();
+        cookies.setAcceptCookie(true);
+        // Shelf 1.x gave its pages the phone's Shelf token as a cookie. Behind the hub the pages have
+        // a sign-in of their own now, so none of the phone's stays with them.
+        for (String u : all) cookies.setCookie(u, "shelf=; Max-Age=0; path=/");
         asks = new WebAsks(this);
         tv = new TvPanel(this, this::castChanged);
         build();
@@ -167,12 +172,14 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        front = true;
         if (tv != null) { tv.tvs.addListener(this); tv.changed(); }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        front = false;
         if (tv != null) tv.tvs.removeListener(this);
         CookieManager.getInstance().flush(); // so a sign-in made just now is kept
     }
@@ -553,6 +560,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
 
     void arrived(HubWeb w) {
         if (w.hub() && !signedOut) loadMenu(false);
+        if (w.shelf != null) w.castChanged(tv.stateJson()); // a TV may have been connected before the page was
         if (w.key.equals(cur)) update();
     }
 
@@ -674,7 +682,10 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
 
     // ---------- the hub's menu, and signing out ----------
 
-    void menuOpened() { if (!signedOut) loadMenu(true); }
+    void menuShown(boolean on) {
+        content.setImportantForAccessibility(on ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO); // the page is behind the menu
+        if (on && !signedOut) loadMenu(true);
+    }
 
     private long menuAt;
 
@@ -698,6 +709,8 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     void saveOrder(List<Hub.Item> menu) {
         JSONArray ids = new JSONArray();
         for (Hub.Item it : menu) ids.put(it.id);
+        Hub.saveOrder(this, menu);
+        drawer.refresh();
         String at = base;
         Ui.IO.execute(() -> {
             String fail = null;
@@ -706,7 +719,11 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
                 Hub.saveMe(this, Hub.call(at, "GET", "/api/me", null).put("menu", out.getJSONArray("menu")));
             } catch (Exception e) { fail = e.getMessage(); }
             String f = fail;
-            runOnUiThread(() -> { if (f != null) Toast.makeText(this, f, Toast.LENGTH_LONG).show(); if (!isDestroyed()) drawer.refresh(); });
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (f != null) { Toast.makeText(this, f, Toast.LENGTH_LONG).show(); loadMenu(true); }
+                drawer.refresh();
+            });
         });
     }
 
@@ -753,6 +770,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 if (f == null) { Toast.makeText(this, "Approve it from the notification", Toast.LENGTH_LONG).show(); return; }
+                if (!front) { Prompts.show(this, f); return; }
                 Prompts.here = f.optString("id");
                 Prompts.clear(this, Prompts.here);
                 startActivity(new Intent(this, PromptActivity.class).putExtra("prompt", f.toString()).putExtra("answer", "me").putExtra("here", true));

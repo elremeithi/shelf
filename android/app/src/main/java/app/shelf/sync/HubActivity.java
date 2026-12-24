@@ -29,7 +29,8 @@ public class HubActivity extends Activity {
         LinearLayout page = Ui.page(this);
         Ui.add(page, Ui.text(this, "The address you open the hub with in a browser. You sign in on its own page next.", 15, R.color.dim, false), 8);
         usual = field("https://hub.example.com", Hub.usual(this));
-        home = field("http://192.168.1.10:8280", Unlocker.alt(this));
+        java.util.List<String> all = Hub.addresses(this);
+        home = field("http://192.168.1.10:8280", all.size() > 1 ? all.get(1) : "");
         Ui.add(page, Ui.text(this, "Usual address", 13, R.color.dim, true), 20);
         Ui.add(page, usual, 6);
         Ui.add(page, Ui.text(this, "Address at home (optional)", 13, R.color.dim, true), 18);

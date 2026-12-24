@@ -1,5 +1,5 @@
-# Publishes "Shelf for Android <versionName>" (tag android-v<versionName>) whenever main has an
-# Android versionName with no release yet: bump versionCode and versionName in
+# Publishes "S71 Hub for Android <versionName>" (tag android-v<versionName>) whenever main has an
+# Android versionName with no release yet (the file is still shelf-android-*.apk: the hub looks for that name): bump versionCode and versionName in
 # android/app/build.gradle and push. Run it by hand too: Actions -> android -> Run workflow.
 #
 # The APK is signed with YOUR release key, which lives only in these repository secrets
@@ -64,6 +64,6 @@ jobs:
           {
             echo "Install \`$APK\` on the phone (allow installing from your browser or file manager)."
             echo
-            echo "Clipboard sync with the S71 Hub: in the app, ⋮ -> Clipboard sync, then sign in with your hub user."
+            echo "It is the Shelf app under a new name: it installs over Shelf 1.x and keeps its settings. The hub's pages ask you to sign in once."
           } > notes.md
-          gh release create "android-v$V" "$APK" SHA256SUMS --target "$GITHUB_SHA" --title "Shelf for Android $V" --notes-file notes.md
+          gh release create "android-v$V" "$APK" SHA256SUMS --target "$GITHUB_SHA" --title "S71 Hub for Android $V" --notes-file notes.md

@@ -42,26 +42,38 @@ Updates show up in the Docker tab like any other container. The **Auto Update Ap
 
 ## Android app
 
-`android/` holds **Shelf sync**, an Android app (8.0 and newer) that pairs folders on the phone with folders on the server.
+`android/` holds the **S71 Hub** app (Android 8.0 and newer), called Shelf until version 1.12. It opens a whole [S71 Hub](https://github.com/elremeithi/s71-hub), or a Shelf server on its own, and pairs folders on the phone with folders on the server. It installs as an update over Shelf 1.x and keeps its settings.
+
+### With an S71 Hub
+
+1. Open the app. It uses the hub address that clipboard sync or your saved Shelf server has. On a new phone, type it. A second address, for home or a VPN, is optional.
+2. Sign in once on the hub's own page. A phone set up under **Unlock the server** can approve that right there with your fingerprint.
+
+- The menu at the left has the hub's pages and apps, in the hub's order, and the phone's own parts: **Sync folders**, **Clipboard sync**, **Timeline recording**, **Play on a TV** and **Unlock the server**. Each app keeps its place while you use another. Pull down to reload, tap the hub's address at the top of the menu to use the other one, and hold the app's icon for the apps you use most.
+- Pages open inside only from the hub's own address, over a valid certificate. Every other link opens in the browser. Camera, microphone and location are asked for when a page of the hub wants them.
+- The pages sign in like any browser does. The phone's own sign-ins (clipboard sync, sync folders) can do much less, and never become one.
+- When the usual address doesn't answer, the app goes on to the other one if that is https, and asks first if it isn't. Each address has its own sign-in.
+
+### Sync folders
 
 - **Two-way**: new and changed files are copied both ways. Deleting a file on one side never deletes it on the other. When a phone edit replaces a server file, the old one is kept in the folder's hidden `.shelf-versions`; when both sides changed a file, both copies are kept.
 - **Move to server**: frees space on the phone. Each file is uploaded, the server confirms it stored identical bytes (SHA-256), and only then is it removed from the phone. A different file already on the server under the same name is kept, and the phone's copy is stored beside it.
 - Any phone folder can go to any server folder; missing server folders are created.
 - Uploads are sent in 8 MB chunks and resume after a dropped connection; files appear on the server only once complete and checked.
 - Syncs run automatically (every 15 minutes to once a day, optionally only on Wi-Fi or while charging) or with **Sync now**.
-- Several servers: the name next to the Shelf logo in the top bar is a dropdown to switch servers, add one, edit or remove it. Each sync folder keeps syncing with the server it was set up on.
-- The app opens on the server's root folder: the full web interface (gallery, player, uploads), already signed in. The sync icon in the top bar, or **Sync folders** in its menu, leads to the sync settings.
+- Several servers: tap the server's name at the top of **Sync folders** to switch or add one. Each sync folder keeps syncing with the server it was set up on.
+- A Shelf server without a hub is in the menu too: the full web interface (gallery, player, uploads), already signed in.
 
 Files on the server are never deleted by the app.
 
 ### Clipboard sync with the S71 Hub
 
-When Shelf runs behind an [S71 Hub](https://github.com/elremeithi/s71-hub), the app also syncs the clipboard with your PC (⋮ → **Clipboard sync**, then sign in with your hub user; this phone gets its own sign-in, listed under the hub's Settings).
+The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then sign in with your hub user; this phone gets its own sign-in, listed under the hub's Settings).
 
 - **From the PC:** text and pictures copied on the PC go on the phone's clipboard. A one-time code pops up at once with a **Copy code** button (or is copied straight away, if you choose).
-- **Codes go to the PC by themselves:** a text message or app alert that carries a one-time code is sent to the PC the moment it arrives, with no tap on the phone, and pops up there. Text messages are read as they arrive (permission: text messages), which also works on Android 15 and later, where Android hides codes in notifications from other apps. App alerts are read with notification access. Only messages with a code leave the phone, checked the same way as on the hub (same keywords and rules), and none are stored. If the hub can't be reached, the code is retried for about a minute. On Android 13 and later, for an app not installed from the Play Store, first allow restricted settings in Shelf's App info.
+- **Codes go to the PC by themselves:** a text message or app alert that carries a one-time code is sent to the PC the moment it arrives, with no tap on the phone, and pops up there. Text messages are read as they arrive (permission: text messages), which also works on Android 15 and later, where Android hides codes in notifications from other apps. App alerts are read with notification access. Only messages with a code leave the phone, checked the same way as on the hub (same keywords and rules), and none are stored. If the hub can't be reached, the code is retried for about a minute. On Android 13 and later, for an app not installed from the Play Store, first allow restricted settings in the app's App info.
 - **To the PC:** Android lets apps read the clipboard only while they're open, so send with the **Send clipboard** tile in Quick Settings, Share → **Send to my PC** (text or a screenshot), or **Send my clipboard** in the app.
-- A quiet notification shows while the live connection runs. Allow Shelf to run in the background (the app offers it) so nothing arrives late.
+- A quiet notification shows while the live connection runs. Allow the app to run in the background (the app offers it) so nothing arrives late.
 
 Build it with JDK 17+ and the Android SDK (platform 35):
 

@@ -158,7 +158,9 @@ final class HubWeb extends WebView {
         @Override
         public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
             if (!r.isForMainFrame()) return;
-            boolean reach = e.getErrorCode() == ERROR_HOST_LOOKUP || e.getErrorCode() == ERROR_CONNECT || e.getErrorCode() == ERROR_TIMEOUT || e.getErrorCode() == ERROR_IO;
+            if (!error.isEmpty()) return; // said already, and better (a certificate that isn't valid)
+            boolean reach = e.getErrorCode() == ERROR_HOST_LOOKUP || e.getErrorCode() == ERROR_CONNECT || e.getErrorCode() == ERROR_TIMEOUT || e.getErrorCode() == ERROR_IO
+                    || String.valueOf(e.getDescription()).matches(".*(DISCONNECTED|UNREACHABLE|TIMED_OUT|REFUSED|RESET|CLOSED|NOT_RESOLVED|NETWORK_CHANGED).*");
             if (e.getErrorCode() == ERROR_FAILED_SSL_HANDSHAKE) a.failed(HubWeb.this, "It didn't answer with a safe connection (https).", false);
             else a.failed(HubWeb.this, reach ? "It isn't answering. The phone may be offline, or this address works only at home." : "The page didn't load: " + e.getDescription() + ".", reach);
         }
@@ -221,13 +223,14 @@ final class HubWeb extends WebView {
 
     // The hub's pages scroll inside themselves, so the view's own scroll position says nothing.
     // Android reports a pull only when nothing under the finger can scroll further up, and maps
-    // and chats that use the gesture themselves don't report it at all.
+    // that use the gesture themselves don't report it at all. The report comes a moment after
+    // the touch it's about, so whether a finger is down is kept here.
     private float lastX, lastY, fromX, fromY = -1;
-    private boolean single;
+    private boolean finger;
 
     @Override
     protected boolean overScrollBy(int dx, int dy, int sx, int sy, int rx, int ry, int mx, int my, boolean touch) {
-        if (touch && dy < 0 && sy <= 0 && single && fromY < 0 && !window()) { fromX = lastX; fromY = lastY; }
+        if (finger && dy < 0 && sy <= 0 && fromY < 0 && !window()) { fromX = lastX; fromY = lastY; }
         return super.overScrollBy(dx, dy, sx, sy, rx, ry, mx, my, touch);
     }
 
@@ -235,8 +238,8 @@ final class HubWeb extends WebView {
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         int act = e.getActionMasked();
-        if (act == MotionEvent.ACTION_DOWN) { fromY = -1; single = true; }
-        else if (act == MotionEvent.ACTION_POINTER_DOWN) { single = false; if (fromY >= 0) a.pull(this, 0, true); fromY = -1; }
+        if (act == MotionEvent.ACTION_DOWN) { fromY = -1; finger = true; }
+        else if (act == MotionEvent.ACTION_POINTER_DOWN) { finger = false; if (fromY >= 0) a.pull(this, 0, true); fromY = -1; }
         lastX = e.getX();
         lastY = e.getY();
         if (fromY >= 0) {
@@ -245,6 +248,7 @@ final class HubWeb extends WebView {
             a.pull(this, act == MotionEvent.ACTION_CANCEL ? 0 : down, end);
             if (end) fromY = -1;
         }
+        if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) finger = false;
         return super.onTouchEvent(e);
     }
 

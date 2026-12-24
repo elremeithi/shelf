@@ -42,24 +42,31 @@ final class Hub {
 
     // ---------- addresses ----------
 
-    /** The usual address: as set here, else the one clipboard sync or a Shelf server behind the hub uses. */
-    static String usual(Context c) {
-        String u = sp(c).getString("url", "");
-        if (u.isEmpty()) u = ClipClient.hub(c);
-        for (Prefs.Server s : Prefs.servers(c)) if (u.isEmpty() && s.url.contains("/app/")) u = ClipClient.hubFromShelf(s.url);
-        return HubUrl.origin(u) == null ? "" : u;
-    }
-
-    /** The one at home or over a VPN: the same setting that unlocking the server tries second. */
-    static String home(Context c) { return HubUrl.origin(Unlocker.alt(c)) == null ? "" : Unlocker.alt(c); }
-
-    /** The addresses to open the hub at, the usual one first. Empty without a hub. */
+    /**
+     * The addresses to open the hub at, the usual one first. Empty without a hub. Until they're
+     * set under Hub addresses, they're the ones the app's other parts use: clipboard sync, a Shelf
+     * server behind the hub, and the address at home for unlocking the server.
+     */
     static List<String> addresses(Context c) {
-        List<String> out = new ArrayList<>();
-        for (String u : new String[]{usual(c), home(c)})
-            if (!u.isEmpty() && (out.isEmpty() || !HubUrl.origin(u).equals(HubUrl.origin(out.get(0))))) out.add(u);
+        List<String> all = new ArrayList<>(), out = new ArrayList<>();
+        all.add(sp(c).getString("url", ""));
+        if (all.get(0).isEmpty()) {
+            all.add(ClipClient.hub(c));
+            for (Prefs.Server s : Prefs.servers(c)) if (s.url.contains("/app/")) all.add(ClipClient.hubFromShelf(s.url));
+            all.sort((x, y) -> Boolean.compare(y.startsWith("https://"), x.startsWith("https://"))); // https first, else as they come
+        }
+        all.add(Unlocker.alt(c));
+        List<String> seen = new ArrayList<>();
+        for (String u : all) {
+            String o = HubUrl.origin(u);
+            if (o == null || seen.contains(o)) continue;
+            seen.add(o);
+            out.add(u);
+        }
         return out;
     }
+
+    static String usual(Context c) { List<String> a = addresses(c); return a.isEmpty() ? "" : a.get(0); }
 
     static void saveAddresses(Context c, String usual, String home) {
         sp(c).edit().putString("url", usual).apply();
@@ -130,6 +137,15 @@ final class Hub {
         } catch (org.json.JSONException ignored) { }
     }
 
+    /** The new order shows at once; the hub's own answer follows. */
+    static void saveOrder(Context c, List<Item> order) {
+        try {
+            JSONArray a = new JSONArray();
+            for (Item it : order) a.put(new JSONObject().put("id", it.id).put("name", it.name).put("path", it.path));
+            sp(c).edit().putString("me", me(c).put("menu", a).toString()).apply();
+        } catch (org.json.JSONException ignored) { }
+    }
+
     static JSONObject me(Context c) {
         try { return new JSONObject(sp(c).getString("me", "{}")); } catch (org.json.JSONException e) { return new JSONObject(); }
     }
@@ -143,7 +159,7 @@ final class Hub {
             if (j == null || !j.optString("id").matches("[a-z0-9_-]{1,40}")) continue;
             Item it = new Item();
             it.id = j.optString("id");
-            it.name = j.optString("name", it.id);
+            it.name = j.optString("name").isEmpty() ? it.id : j.optString("name");
             it.path = j.optString("path");
             if (!it.path.isEmpty() && !it.path.startsWith("/app/")) continue;
             if (st != null) it.state = st.optString(it.id);

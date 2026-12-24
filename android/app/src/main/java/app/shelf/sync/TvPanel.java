@@ -27,8 +27,6 @@ final class TvPanel {
     private SeekBar tvSeek;
     private Button tvPlay;
     private boolean seeking, lastActive;
-    /** Out of the way while a video fills the screen. */
-    boolean hidden;
     private ShelfClient pendingFrom;
     private String pendingPath, pendingName;
     private boolean pendingConvert;
@@ -104,7 +102,7 @@ final class TvPanel {
 
     void changed() {
         boolean active = tvs.active() || !tvs.busy.isEmpty();
-        tvBar.setVisibility(!hidden && (active || !tvs.note.isEmpty()) ? View.VISIBLE : View.GONE);
+        tvBar.setVisibility(active || !tvs.note.isEmpty() ? View.VISIBLE : View.GONE);
         TvRenderer t = tvs.tv;
         TvRenderer.Status s = tvs.status;
         String head = !tvs.busy.isEmpty() ? tvs.busy
