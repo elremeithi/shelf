@@ -1,6 +1,7 @@
 package app.shelf.sync;
 
 import java.net.IDN;
+import java.net.URI;
 import java.net.URLDecoder;
 import java.util.Locale;
 import java.util.Map;
@@ -99,16 +100,31 @@ final class HubUrl {
         return null;
     }
 
-    /** The name in a download's Content-Disposition when it's the kind Android misreads (filename*=), or null. */
-    static String named(String disposition) {
-        if (disposition == null) return null;
-        Matcher m = Pattern.compile("filename\\*\\s*=\\s*UTF-8'[^']*'([^;\\s]+)", Pattern.CASE_INSENSITIVE).matcher(disposition);
-        if (!m.find()) return null;
+    private static final Pattern NAME_CODED = Pattern.compile("filename\\*\\s*=\\s*UTF-8'[^']*'([^;\\s]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NAME_PLAIN = Pattern.compile("(?:^|[;\\s])filename\\s*=\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|([^\";\\s]+))", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * A download's name: from its Content-Disposition, else from its address; null when neither has
+     * one. Android's own guess misreads filename*= and changes endings it doesn't expect for the
+     * file's type (an .exe became a .bin).
+     */
+    static String named(String disposition, String url) {
+        String d = disposition == null ? "" : disposition;
+        Matcher m = NAME_CODED.matcher(d);
         try {
-            return fileName(URLDecoder.decode(m.group(1).replace("+", "%2B"), "UTF-8"));
-        } catch (Exception e) {
-            return null;
+            if (m.find()) return fileName(URLDecoder.decode(m.group(1).replace("+", "%2B"), "UTF-8"));
+        } catch (Exception ignored) { /* badly written: the plain name, then */ }
+        m = NAME_PLAIN.matcher(d);
+        if (m.find()) {
+            String n = m.group(1) != null ? m.group(1).replaceAll("\\\\(.)", "$1") : m.group(2);
+            if (!n.trim().isEmpty()) return fileName(n);
         }
+        try {
+            String p = new URI(url).getPath();
+            String n = p == null ? "" : p.substring(p.lastIndexOf('/') + 1);
+            if (n.matches("(?s).*[^.]\\.[A-Za-z0-9]{1,8}")) return fileName(n);
+        } catch (Exception ignored) { /* no name there */ }
+        return null;
     }
 
     /** A name that stays in the Downloads folder. */

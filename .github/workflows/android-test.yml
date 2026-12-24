@@ -39,10 +39,11 @@ jobs:
           "$RUNNER_TEMP/py/bin/python" android/app/src/test/fakes/fake_tvs.py "$RUNNER_TEMP/tvs" > "$RUNNER_TEMP/tvs.log" 2>&1 &
           for u in http://127.0.0.1:8097/ http://127.0.0.1:18300/log; do curl -fs --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null $u; done
           cd android
-          for t in 1 2 3 4; do
+          for t in 1 2 3; do
             ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/unit.txt" && exit 0
             grep -q "Failed to fetch maven artifact" "$RUNNER_TEMP/unit.txt" || exit 1 # a real failure isn't tried again
-            sleep $((t * 60))
+            export ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2 # Google's copy of it
+            sleep 20
           done
           exit 1
 

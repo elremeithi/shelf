@@ -347,7 +347,7 @@ def download():
             time.sleep(1)
             return
         time.sleep(1)
-    raise RuntimeError("no file: " + out)
+    raise RuntimeError("no S71Hub.exe there: " + out)
 
 
 def came_back():
@@ -394,14 +394,16 @@ def clipboard_sync():
 
 
 def copied():
-    """Something copied on another device reaches the phone"""
+    """Something copied on another device can be pasted on the phone"""
     hub("POST", "/api/clip", {"text": "Copied on the PC 4711"}, web)
-    for _ in range(15):
-        if "4711" in sh("dumpsys notification --noredact", check=False):
-            return
-        time.sleep(1)
-    n = [l for l in sh("dumpsys notification", check=False).splitlines() if APP in l]
-    raise RuntimeError("no sign of it on the phone; its notifications: " + " ".join(n)[:400])
+    time.sleep(6)
+    menu("Clipboard")
+    expect_title("Clipboard")
+    f = [n for n in screen() if n.cls == "EditText"][0]
+    tap(f, 1)
+    key("KEYCODE_PASTE", 1)
+    got = [n.text for n in screen() if n.cls == "EditText"]
+    assert "Copied on the PC 4711" in got, got
 
 
 def unlock_key():
@@ -417,7 +419,7 @@ def unlock_key():
 def approve():
     """Sign out, then sign in with the phone's own prompt and PIN"""
     menu("Sign out")
-    tap(wait("Sign out", cls="Button"), 6)
+    tap(wait("(?i)sign out", cls="Button"), 6)
     tap(wait("Approve on this phone", 40, cls="Button"), 6)
     time.sleep(2)
     shot("approve-prompt")

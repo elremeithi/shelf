@@ -40,7 +40,7 @@ final class WebSave {
             DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
             String cookie = CookieManager.getInstance().getCookie(url); // the sign-in for that address, and no other
             if (cookie != null) r.addRequestHeader("Cookie", cookie);
-            String name = HubUrl.named(disposition);
+            String name = HubUrl.named(disposition, url);
             if (name == null) name = HubUrl.fileName(URLUtil.guessFileName(url, disposition, mime));
             r.setTitle(name);
             r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);

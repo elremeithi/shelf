@@ -62,10 +62,17 @@ public class HubUrlTest {
 
     @Test
     public void downloadNamesStayInDownloads() {
-        assertEquals("Résumé +1.pdf", HubUrl.named("attachment; filename=\"x.pdf\"; filename*=UTF-8''R%C3%A9sum%C3%A9%20+1.pdf"));
-        assertNull(HubUrl.named("attachment; filename=\"x.pdf\""));
-        assertNull(HubUrl.named(null));
-        assertEquals("_etc_passwd", HubUrl.named("attachment; filename*=UTF-8''..%2F..%2Fetc%2Fpasswd").replaceFirst("^_\\.\\.", ""));
+        assertEquals("Résumé +1.pdf", HubUrl.named("attachment; filename=\"x.pdf\"; filename*=UTF-8''R%C3%A9sum%C3%A9%20+1.pdf", null));
+        assertEquals("S71Hub.exe", HubUrl.named("attachment; filename=\"S71Hub.exe\"", "https://hub.example.com/api/clip/download/windows"));
+        assertEquals("my set.ps1", HubUrl.named("attachment; filename=\"my set.ps1\"", null));
+        assertEquals("plain.zip", HubUrl.named("attachment;filename=plain.zip", null));
+        assertEquals("a; _b_.txt", HubUrl.named("attachment; filename=\"a; \\\"b\\\".txt\"", null));
+        assertEquals("x.txt", HubUrl.named("attachment; filename*=UTF-8''%zz; filename=x.txt", null));
+        assertEquals("s71-panic.plg", HubUrl.named(null, "https://hub.example.com/files/s71-panic.plg?v=2"));
+        assertEquals("a b.exe", HubUrl.named("attachment", "https://hub.example.com/x/a%20b.exe"));
+        assertNull(HubUrl.named(null, "https://hub.example.com/api/clip/download/windows"));
+        assertNull(HubUrl.named(null, null));
+        assertEquals("_etc_passwd", HubUrl.named("attachment; filename*=UTF-8''..%2F..%2Fetc%2Fpasswd", null).replaceFirst("^_\\.\\.", ""));
         assertEquals("a_b.txt", HubUrl.fileName("a/b.txt"));
         assertEquals("hidden", HubUrl.fileName(".hidden"));
         assertEquals("download", HubUrl.fileName("  "));
