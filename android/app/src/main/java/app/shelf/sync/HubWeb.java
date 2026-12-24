@@ -84,8 +84,8 @@ final class HubWeb extends WebView {
 
     int index() { return copyBackForwardList().getCurrentIndex(); }
 
-    /** The page the section is on, for reloading it. */
-    String at() { return getUrl() == null || !mine(getUrl()) ? "" : getUrl(); }
+    /** The page the section is on, when it's one that can be opened again. */
+    String at() { return getUrl() == null || getUrl().startsWith("blob:") || !mine(getUrl()) ? "" : getUrl(); }
 
     private boolean mine(String u) { return HubUrl.inside(base, u.startsWith("blob:") ? u.substring(5) : u); }
 

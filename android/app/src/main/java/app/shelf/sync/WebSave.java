@@ -79,14 +79,14 @@ final class WebSave {
                 });
             }
         });
-        String word = UUID.randomUUID().toString(), at = w.at();
+        String word = UUID.randomUUID().toString();
         String js = "(function(u,k){function h(e){if(e.data!==k||!e.ports[0])return;removeEventListener('message',h);var p=e.ports[0],n='';"
                 + "document.querySelectorAll('a[download]').forEach(function(a){if(a.href===u)n=a.download});"
                 + "fetch(u).then(function(r){return r.blob()}).then(function(b){if(b.size>5e7)throw Error('the file is too big');"
                 + "var f=new FileReader();f.onload=function(){p.postMessage(JSON.stringify({name:n,data:f.result}))};f.readAsDataURL(b)})"
                 + ".catch(function(x){p.postMessage(JSON.stringify({error:x.message}))})}addEventListener('message',h)})("
                 + JSONObject.quote(url) + "," + JSONObject.quote(word) + ")";
-        Uri page = Uri.parse(at);
+        Uri page = Uri.parse(w.base);
         // Only a page still at the hub's own address gets the message.
         w.evaluateJavascript(js, v -> w.postWebMessage(new WebMessage(word, new WebMessagePort[]{port[1]}), Uri.parse(page.getScheme() + "://" + page.getAuthority())));
     }

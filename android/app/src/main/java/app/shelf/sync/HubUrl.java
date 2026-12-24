@@ -3,6 +3,7 @@ package app.shelf.sync;
 import java.net.IDN;
 import java.net.URLDecoder;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -66,6 +67,26 @@ final class HubUrl {
         String[] s = h.split("/");
         if (s[0].isEmpty()) return "#/home";
         return s[0].equals("app") && s.length > 1 ? "app:" + s[1] : "#/" + s[0];
+    }
+
+    /**
+     * The section of the app that a link inside the hub belongs to: "login", "open" (a link for the
+     * isolated browser), a page like "#/settings", or an app like "app:shelf". Null: it stays in
+     * the section it was tapped in. `apps` has each app's key and path; `here` is this section.
+     */
+    static String section(String url, String here, Map<String, String> apps) {
+        String p = path(url);
+        boolean hub = here.equals("hub"), window = here.startsWith("win:");
+        if (!hub && p.equals("/login")) return "login";
+        if (!hub && p.equals("/open")) return "open";
+        if (!hub && p.equals("/")) return page(url);
+        for (Map.Entry<String, String> app : apps.entrySet()) {
+            String at = app.getValue().replaceAll("/+$", "");
+            if (at.isEmpty() || app.getKey().equals(here)) continue;
+            // From a window only an app's front page moves: a photo opened in a new window stays there.
+            if (p.equals(at) || p.equals(at + "/") || p.startsWith(at + "/") && !window) return app.getKey();
+        }
+        return null;
     }
 
     /** The name in a download's Content-Disposition when it's the kind Android misreads (filename*=), or null. */

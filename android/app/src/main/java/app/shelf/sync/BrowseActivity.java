@@ -419,7 +419,10 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         HubWeb w = webs.get(web);
         update();
         if (w != null && !w.error.isEmpty()) showTrouble(w);
-        if (w != null) w.requestFocus();
+        if (w != null) {
+            w.requestFocus();
+            progress(w, w.loaded ? 100 : w.getProgress());
+        }
     }
 
     private HubWeb add(String key, String under, String shelf) {
@@ -502,9 +505,13 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
 
     /** A link to another part of the hub opens that part's section. True: it's taken care of here. */
     boolean route(HubWeb w, String u) {
-        if (w.key.startsWith("srv:")) return false;
-        String p = HubUrl.path(u);
-        if (!w.hub() && isSignIn(u)) {
+        if (base.isEmpty() || !w.base.equals(base)) return false; // a Shelf server without a hub
+        Map<String, String> apps = new LinkedHashMap<>();
+        for (Hub.Item it : Hub.menu(this)) if (!it.path.isEmpty()) apps.put(it.key(), it.path);
+        String to = HubUrl.section(u, w.key, apps);
+        if (to == null) return false;
+        if (to.equals("open")) hubAt(u);
+        else if (to.equals("login")) {
             // One sign-in for every section, in the hub's own web view, then back to where this was going.
             wanted = w.window() ? null : w.key;
             HubWeb h = webs.get("hub");
@@ -513,25 +520,14 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
             show("hub");
             String[] later = {w.target, name(w.key)};
             ui.post(() -> { drop(w); if (!w.window()) kept.put(w.key, later); });
-            return true;
-        }
-        if (!w.hub() && (p.equals("/") || p.equals("/open"))) {
-            if (p.equals("/open")) hubAt(u);
-            else open(known(HubUrl.page(u)) ? HubUrl.page(u) : "#/home", true);
-            return true;
-        }
-        for (Hub.Item it : Hub.menu(this)) {
-            if (it.path.isEmpty() || it.key().equals(w.key)) continue;
-            String at = it.path.replaceAll("/+$", "");
-            // From a window only the app's front page moves: a photo in a new tab stays there.
-            if (!(p.equals(at) || p.equals(at + "/") || p.startsWith(at + "/") && !w.window())) continue;
-            boolean there = webs.containsKey(it.key());
-            if (!there) kept.put(it.key(), new String[]{u, it.name});
-            open(it.key(), true);
-            if (there && p.length() > at.length() + 1) webs.get(it.key()).go(u);
-            return true;
-        }
-        return false;
+        } else if (to.startsWith("app:") && item(to) != null) {
+            String p = HubUrl.path(u); // "/" for the hub's own address of an app, #/app/shelf: its front page
+            boolean there = webs.containsKey(to), deep = p.length() > apps.get(to).replaceAll("/+$", "").length() + 1 || !p.equals("/") && u.contains("#");
+            if (!there && deep) kept.put(to, new String[]{u, item(to).name});
+            open(to, true);
+            if (there && deep) webs.get(to).go(u);
+        } else open(known(to) ? to : "#/home", true);
+        return true;
     }
 
     /** A page arrived, or changed its address by itself. */
@@ -655,6 +651,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
             w.destroy();
         }
         kept.keySet().removeIf(k -> !k.startsWith("srv:"));
+        menuAt = 0;
         signedOut = false;
         wanted = null;
         cur = "";
@@ -698,7 +695,9 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
                 JSONObject me = Hub.call(at, "GET", "/api/me", null);
                 runOnUiThread(() -> {
                     if (!at.equals(base) || signedOut || isDestroyed()) return;
+                    String was = Hub.me(this).toString();
                     Hub.saveMe(this, me);
+                    if (was.equals(Hub.me(this).toString())) return;
                     Hub.used(this, null);
                     update();
                 });

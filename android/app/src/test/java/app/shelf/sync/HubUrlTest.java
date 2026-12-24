@@ -73,4 +73,32 @@ public class HubUrlTest {
         assertEquals(120, longName.length());
         assertTrue(longName.endsWith(".opml"));
     }
+
+    @Test
+    public void linksGoToTheirSection() {
+        java.util.Map<String, String> apps = new java.util.LinkedHashMap<>();
+        apps.put("app:shelf", "/app/shelf/");
+        apps.put("app:fastdav", "/app/fastdav/.fastdav/");
+        String h = "https://hub.example.com";
+        // the sign-in page belongs to the hub's own web view, from anywhere else
+        assertEquals("login", HubUrl.section(h + "/login?next=%2F", "app:shelf", apps));
+        assertEquals("login", HubUrl.section(h + "/login", "win:1", apps));
+        assertNull(HubUrl.section(h + "/login", "hub", apps));
+        assertNull(HubUrl.section(h + "/login/approve#x", "hub", apps));
+        // hub pages
+        assertEquals("#/settings", HubUrl.section(h + "/#/settings/gateway", "app:shelf", apps));
+        assertEquals("#/home", HubUrl.section(h, "app:shelf", apps));
+        assertEquals("app:shelf", HubUrl.section(h + "/#/app/shelf", "app:fastdav", apps));
+        assertNull(HubUrl.section(h + "/#/settings", "hub", apps));
+        assertEquals("open", HubUrl.section(h + "/open#https://example.org/", "app:shelf", apps));
+        // apps
+        assertEquals("app:shelf", HubUrl.section(h + "/app/shelf", "hub", apps));
+        assertEquals("app:shelf", HubUrl.section(h + "/app/shelf/#/Photos", "app:fastdav", apps));
+        assertNull(HubUrl.section(h + "/app/shelf/files/a.jpg", "app:shelf", apps));
+        assertNull(HubUrl.section(h + "/app/shelfish/", "hub", apps));
+        assertNull(HubUrl.section(h + "/api/downloads/windows", "hub", apps));
+        // a photo in a window of its own stays there; the app's front page doesn't
+        assertNull(HubUrl.section(h + "/app/shelf/files/a.jpg", "win:2", apps));
+        assertEquals("app:shelf", HubUrl.section(h + "/app/shelf/", "win:2", apps));
+    }
 }
