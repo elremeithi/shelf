@@ -1,0 +1,444 @@
+#!/usr/bin/env python3
+"""Uses the app on a real Android (an emulator) against a real hub, the way a person would.
+
+  phone.py <the version before> <this version> <folder for the pictures>
+
+Both APKs must be debug builds signed with the same key, or the update is refused. The hub runs
+on this computer at port 8080 (HUB_PASSWORD), which the emulator reaches as 10.0.2.2. Every step
+is tried even when one before it failed, and each leaves a picture. Only adb and Python are needed.
+"""
+import json, os, re, subprocess, sys, time, traceback, urllib.request
+import xml.etree.ElementTree as ET
+
+OLD, NEW, SHOTS = sys.argv[1:4]
+APP, HUB, SEEN, PASS = "app.shelf.sync", "http://127.0.0.1:8080", "http://10.0.2.2:8080", os.environ["HUB_PASSWORD"]
+PIN = "1111"
+BAD = re.compile(r"Can't open|didn't open|isn't answering|certificate isn't valid|keeps closing|has stopped|isn't responding", re.I)
+os.makedirs(SHOTS, exist_ok=True)
+results, shots = [], 0
+
+
+def adb(*a, timeout=60, check=True):
+    p = subprocess.run(["adb", *a], capture_output=True, timeout=timeout)
+    if check and p.returncode:
+        raise RuntimeError(f"adb {' '.join(a)}: {(p.stderr or p.stdout).decode(errors='replace')[:400]}")
+    return p.stdout.decode(errors="replace")
+
+
+def sh(cmd, **k):
+    return adb("shell", cmd, **k)
+
+
+class Node:
+    def __init__(self, e):
+        self.text, self.desc, self.cls = e.get("text", ""), e.get("content-desc", ""), e.get("class", "").split(".")[-1]
+        self.pkg, self.password = e.get("package", ""), e.get("password") == "true"
+        self.checked, self.box = e.get("checked") == "true", list(map(int, re.findall(r"-?\d+", e.get("bounds", "0 0 0 0"))))
+
+    def __repr__(self):
+        return f"{self.cls} {self.text or self.desc!r} {self.box}"
+
+    @property
+    def seen(self):
+        return self.box[2] > self.box[0] and self.box[3] > self.box[1]
+
+
+def screen():
+    for _ in range(6):
+        out = adb("exec-out", "uiautomator dump /dev/tty 2>&1", check=False, timeout=40)
+        m = re.search(r"<\?xml.*</hierarchy>", out, re.S)
+        if m:
+            return [n for n in map(Node, ET.fromstring(m.group(0)).iter("node")) if n.seen]
+        time.sleep(1)
+    raise RuntimeError("the screen couldn't be read: " + out[:200])
+
+
+def match(n, what, cls=None):
+    return (cls is None or n.cls == cls) and any(re.fullmatch(what, s.strip()) for s in (n.text, n.desc) if s)
+
+
+def wait(what, t=40, cls=None):
+    """The first thing on the screen whose text or description is `what`."""
+    end = time.time() + t
+    while True:
+        nodes = screen()
+        for n in nodes:
+            if match(n, what, cls):
+                return n
+        if time.time() > end:
+            raise RuntimeError(f"{what!r} isn't on the screen, which has: " + "; ".join(dict.fromkeys(n.text or n.desc for n in nodes if n.text or n.desc))[:900])
+        time.sleep(1)
+
+
+def there(what):
+    return any(match(n, what) for n in screen())
+
+
+def tap(n, rest=1.5):
+    sh(f"input tap {(n.box[0] + n.box[2]) // 2} {(n.box[1] + n.box[3]) // 2}")
+    time.sleep(rest)
+
+
+def scroll_to(what, tries=8):
+    for _ in range(tries):
+        for n in screen():
+            if match(n, what) and n.box[3] - n.box[1] > 8:
+                return n
+        w, h = size()
+        sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 400")
+        time.sleep(1)
+    raise RuntimeError(f"{what!r} isn't there, also further down")
+
+
+def size():
+    a = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]
+    turned = re.search(r"mCurrentRotation=ROTATION_(90|270)", sh("dumpsys window | grep mCurrentRotation", check=False))
+    w, h = map(int, a)
+    return (h, w) if turned else (w, h)
+
+
+def write(n, text):
+    tap(n, 1)
+    sh("input keyevent KEYCODE_MOVE_END; input keyevent " + " ".join(["KEYCODE_DEL"] * 60))
+    sh(f"input text '{text}'")
+    time.sleep(.5)
+    if "mInputShown=true" in sh("dumpsys input_method", check=False):
+        key("KEYCODE_BACK", 1)  # puts the keyboard away
+
+
+def key(k, rest=2):
+    sh("input keyevent " + k)
+    time.sleep(rest)
+
+
+def shot(name):
+    global shots
+    shots += 1
+    with open(f"{SHOTS}/{shots:02d}-{name}.png", "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=30).stdout)
+
+
+def fine():
+    """Nothing has crashed, and no page says that it couldn't open."""
+    if not sh(f"pidof {APP}", check=False).strip():
+        raise RuntimeError("the app isn't running")
+    bad = [n.text for n in screen() if BAD.search(n.text)]
+    if bad:
+        raise RuntimeError("it says: " + "; ".join(bad))
+
+
+def hub(method, path, body=None, cookie=None):
+    r = urllib.request.Request(HUB + path, method=method, data=None if body is None else json.dumps(body).encode(),
+                               headers={"X-S71": "1", "Content-Type": "application/json", **({"Cookie": cookie} if cookie else {})})
+    with urllib.request.urlopen(r, timeout=20) as a:
+        return json.loads(a.read() or b"{}"), a.headers.get("Set-Cookie", "").split(";")[0]
+
+
+def step(f):
+    t, why = time.time(), ""
+    try:
+        f()
+    except Exception as e:
+        why = str(e) or repr(e)
+        traceback.print_exc()
+    crash = adb("logcat", "-d", "-b", "crash", check=False)
+    if APP in crash:
+        why = (why + " CRASH: " if why else "CRASH: ") + crash[-3000:]
+        adb("logcat", "-b", "crash", "-c", check=False)
+    anr = [l for l in adb("logcat", "-d", "-s", "ActivityManager:E", check=False).splitlines() if "ANR in " + APP in l]
+    if anr:
+        why += " not responding: " + anr[-1]
+        adb("logcat", "-c", check=False)
+    try:
+        shot(f.__name__.replace("_", "-"))
+    except Exception as e:
+        print("no picture:", e)
+    results.append((f.__doc__, why))
+    print(f"{'FAIL' if why else 'ok  '} {f.__doc__} ({time.time() - t:.0f} s){': ' + why if why else ''}", flush=True)
+
+
+def launch():
+    sh(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {APP}/.BrowseActivity", timeout=90)
+    time.sleep(2)
+
+
+def menu(entry):
+    tap(wait("Menu", cls="ImageView"), 1.5)
+    tap(scroll_to(entry), 3)
+
+
+def title():
+    """The name in the app's own top bar."""
+    top = min((n for n in screen() if match(n, "Menu", "ImageView")), key=lambda n: n.box[1])
+    return next(n.text for n in screen() if n.cls == "TextView" and top.box[1] <= n.box[1] < top.box[3] and n.box[0] >= top.box[2] - 40 and n.text)
+
+
+def expect_title(want, t=25):
+    end = time.time() + t
+    while True:
+        try:
+            got = title()
+        except (ValueError, StopIteration):
+            got = None
+        if got == want:
+            return
+        if time.time() > end:
+            raise RuntimeError(f"the title is {got!r}, not {want!r}")
+        time.sleep(1)
+
+
+def saved():
+    return json.loads(re.search(r'name="servers">(.*?)</string>', sh(f"cat /data/data/{APP}/shared_prefs/server.xml"), re.S).group(1).replace("&quot;", '"'))
+
+
+before = None
+
+
+def old_version_set_up():
+    """Shelf 1.12: connect to the hub's Shelf"""
+    global before
+    adb("install", "-g", OLD, timeout=180)
+    launch()
+    wait("Connect")
+    f = [n for n in screen() if n.cls == "EditText"]
+    write(f[1], SEEN + "/app/shelf")
+    write([n for n in screen() if n.cls == "EditText"][2], "admin")
+    write([n for n in screen() if n.password][0], PASS)
+    tap(wait("Connect", cls="Button"), 6)
+    before = saved()
+    assert before[0]["url"] == SEEN + "/app/shelf" and before[0]["user"] == "admin", before
+
+
+def update():
+    """Version 2.0 installs over it, keeps the server and opens the hub's sign-in"""
+    adb("install", "-r", "-g", NEW, timeout=180)
+    assert "versionName=2" in sh(f"dumpsys package {APP} | grep versionName")
+    now = saved()
+    assert [(s["id"], s["url"], s["user"], s["pass"]) for s in now] == [(s["id"], s["url"], s["user"], s["pass"]) for s in before], (now, before)
+    launch()
+    wait("Username|Password", 60)
+    fine()
+
+
+def sign_in():
+    """Sign in on the hub's own page"""
+    f = [n for n in screen() if n.cls == "EditText"]
+    write(f[0], "admin")
+    write([n for n in screen() if n.cls == "EditText"][1], PASS)
+    tap(wait("Sign in", cls="Button"), 5)
+    expect_title("Home", 40)
+    fine()
+    mine = [s for s in hub("GET", "/api/sessions", cookie=web)[0]["sessions"] if "S71 Hub app" in s.get("device", "")]
+    assert mine, "it isn't in the hub's list of signed-in devices"
+
+
+def the_menu():
+    """The menu has the hub's apps and the phone's own parts"""
+    tap(wait("Menu", cls="ImageView"), 2)
+    for want in ("Home", "Clipboard", "Shelf", "Flowchat", "Podcasts"):
+        scroll_to(want)
+
+
+def the_menu_further_down():
+    """... and the server's pages further down"""
+    for want in ("Sync folders", "Clipboard sync", "Unlock the server", "Settings", "Sign out"):
+        scroll_to(want)
+    key("KEYCODE_BACK")
+    expect_title("Home")
+
+
+def shelf():
+    """Shelf opens in a section of its own, signed in"""
+    menu("Shelf")
+    expect_title("Shelf")
+    time.sleep(6)
+    fine()
+    assert not there("Username"), "Shelf asks to sign in"
+
+
+def flowchat():
+    """Another app next to it"""
+    menu("Flowchat")
+    expect_title("Flowchat")
+    time.sleep(6)
+    fine()
+
+
+def back():
+    """Back goes to the app before, then Home, and then leaves"""
+    for _ in range(4):
+        key("KEYCODE_BACK")
+        if title() == "Shelf":
+            break
+    expect_title("Shelf")
+    for _ in range(4):
+        key("KEYCODE_BACK")
+        if title() == "Home":
+            break
+    expect_title("Home")
+
+
+def turned():
+    """The phone on its side"""
+    sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
+    time.sleep(4)
+    expect_title("Home")
+    fine()
+
+
+def upright():
+    """... and upright again"""
+    sh("settings put system user_rotation 0")
+    time.sleep(3)
+    expect_title("Home")
+
+
+def settings_page():
+    """A page of the hub, further down in the menu"""
+    menu("Settings")
+    expect_title("Settings")
+    fine()
+
+
+def pc_tools():
+    """PC tools, a page newer than the app's first list"""
+    menu("PC tools")
+    expect_title("PC tools")
+    fine()
+
+
+def download():
+    """A download lands in the phone's Downloads"""
+    menu("Clipboard")
+    expect_title("Clipboard")
+    tap(scroll_to("Download for Windows"), 3)
+    for _ in range(30):
+        out = sh("ls -l /sdcard/Download/", check=False)
+        m = re.search(r"\s(\d{6,})\s.*S71Hub.*\.exe\s*$", out, re.M)
+        if m:
+            time.sleep(1)
+            return
+        time.sleep(1)
+    raise RuntimeError("no file: " + out)
+
+
+def came_back():
+    """Android ends the app in the background: it comes back where it was, still signed in"""
+    menu("Shelf")
+    expect_title("Shelf")
+    time.sleep(3)
+    key("KEYCODE_HOME", 4)
+    sh(f"am kill {APP}")
+    time.sleep(2)
+    assert not sh(f"pidof {APP}", check=False).strip(), "it wasn't ended"
+    launch()
+    expect_title("Shelf", 40)
+    time.sleep(4)
+    fine()
+
+
+def offline():
+    """No network: it says so, and opens the page again afterwards"""
+    sh("cmd connectivity airplane-mode enable")
+    time.sleep(4)
+    try:
+        tap(wait("More", cls="ImageView"), 1)
+        tap(wait("Reload"), 3)
+        wait("Can't open.*", 40)
+        shot("offline-says")
+    finally:
+        sh("cmd connectivity airplane-mode disable")
+    time.sleep(12)
+    tap(wait("Try again"), 6)
+    expect_title("Shelf")
+    fine()
+
+
+def clipboard_sync():
+    """Clipboard sync signs in with a sign-in of its own"""
+    menu("Clipboard sync")
+    go = scroll_to("Sign in")
+    tap(go, 6)
+    assert any("S71 Hub app" in s.get("device", "") and s.get("app") for s in hub("GET", "/api/sessions", cookie=web)[0]["sessions"]), "the phone isn't in the hub's list as an app"
+    key("KEYCODE_BACK")
+
+
+def copied():
+    """Something copied on another device reaches the phone"""
+    hub("POST", "/api/clip", {"text": "Copied on the PC 4711"}, web)
+    for _ in range(15):
+        if "4711" in sh("dumpsys notification --noredact", check=False):
+            return
+        time.sleep(1)
+    n = [l for l in sh("dumpsys notification", check=False).splitlines() if APP in l]
+    raise RuntimeError("no sign of it on the phone; its notifications: " + " ".join(n)[:400])
+
+
+def unlock_key():
+    """The phone's key for approving and unlocking, after a PIN"""
+    menu("Unlock the server")
+    write([n for n in screen() if n.password][0], PASS)
+    tap(wait("Set up this phone", cls="Button"), 8)
+    wait("The server isn't locked", 40)
+    key("KEYCODE_BACK")
+
+
+def approve():
+    """Sign out, then sign in with the phone's own prompt and PIN"""
+    menu("Sign out")
+    tap(wait("Sign out", cls="Button"), 6)
+    tap(wait("Approve on this phone", 40, cls="Button"), 6)
+    time.sleep(2)
+    shot("approve-prompt")
+    sh(f"input text {PIN}")
+    key("KEYCODE_ENTER", 8)
+    expect_title("Home", 40)
+    fine()
+
+
+def dark_and_large():
+    """Large letters and a dark phone"""
+    sh("settings put system font_scale 1.3; cmd uimode night yes")
+    time.sleep(4)
+    tap(wait("Menu", cls="ImageView"), 2)
+    fine()
+    shot("large-menu")
+    key("KEYCODE_BACK")
+    sh("settings put system font_scale 1.0")
+    time.sleep(3)
+
+
+def fresh():
+    """A new phone: type the hub's address"""
+    sh(f"pm clear {APP}")
+    launch()
+    wait("Connect", cls="Button")
+    write([n for n in screen() if n.cls == "EditText"][0], SEEN)
+    tap(wait("Connect", cls="Button"), 6)
+    wait("Username|Password|Approve on this phone", 60)
+    fine()
+
+
+web = hub("POST", "/api/login", {"user": "admin", "password": PASS})[1]
+adb("root", check=False)
+time.sleep(3)
+adb("wait-for-device")
+sh(f"svc power stayon true; settings put system screen_off_timeout 1800000; locksettings set-pin {PIN}; settings put secure show_ime_with_hard_keyboard 0")
+sh("input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_MENU")
+time.sleep(1)
+sh(f"input text {PIN}")
+key("KEYCODE_ENTER")
+key("KEYCODE_HOME")
+adb("logcat", "-c", check=False)
+adb("logcat", "-b", "crash", "-c", check=False)
+print("Android", sh("getprop ro.build.version.release").strip(), "WebView", re.sub(r"\s+", " ", sh("dumpsys webviewupdate | grep 'Current WebView'", check=False)))
+for f in (old_version_set_up, update, sign_in, the_menu, the_menu_further_down, shelf, flowchat, back, turned, upright, settings_page, pc_tools,
+          download, came_back, offline, clipboard_sync, copied, unlock_key, approve, dark_and_large, fresh):
+    step(f)
+bad = [r for r in results if r[1]]
+print(f"\n{len(results) - len(bad)} of {len(results)} steps passed")
+for name, why in bad:
+    print("  FAILED", name, "-", why[:300])
+if bad:
+    print(adb("logcat", "-d", "-t", "400", check=False)[-12000:])
+sys.exit(1 if bad else 0)

@@ -87,7 +87,7 @@ For a release build, sign with your own key; it must stay the same for every upd
 SHELF_KEYSTORE=/path/release.jks SHELF_KEYSTORE_PASSWORD=... ./gradlew assembleRelease
 ```
 
-The sync engine tests run against a real server: start Shelf, then set `SHELF_TEST_URL`, `SHELF_TEST_DATA` (the folder it serves), `SHELF_TEST_USER` and `SHELF_TEST_PASS` and run `./gradlew testDebugUnitTest`.
+GitHub runs every test when `android/` changes (`.github/workflows/android-test.yml`), and also uses the app in an emulator against a real hub, starting with an update from the published version (`android/e2e/phone.py`). To run the unit tests yourself, start Shelf, set `SHELF_TEST_URL`, `SHELF_TEST_DATA` (the folder it serves), `SHELF_TEST_USER` and `SHELF_TEST_PASS`, and run `./gradlew testDebugUnitTest`.
 
 ## Settings
 

@@ -1,0 +1,87 @@
+# Tests the Android app; publishes nothing. The unit tests run against a real Shelf server and
+# simulated TVs, and android/e2e/phone.py uses the app in an Android emulator against a real hub,
+# starting with an update over the version that's published.
+name: android tests
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["android/**", ".github/workflows/android-test.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHELF_TEST_URL: http://127.0.0.1:8097
+      SHELF_TEST_USER: u
+      SHELF_TEST_PASS: p
+      FAKE_TVS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: |
+          set -euo pipefail
+          export SHELF_TEST_DATA="$RUNNER_TEMP/data"
+          mkdir -p "$SHELF_TEST_DATA" "$RUNNER_TEMP/cache" "$RUNNER_TEMP/tvs"
+          go build -o "$RUNNER_TEMP/shelf" .
+          SHELF_ROOT="$SHELF_TEST_DATA" SHELF_CACHE="$RUNNER_TEMP/cache" SHELF_USER=u SHELF_PASSWORD=p SHELF_ADDR=127.0.0.1:8097 "$RUNNER_TEMP/shelf" > "$RUNNER_TEMP/shelf.log" 2>&1 &
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" -q install protobuf
+          "$RUNNER_TEMP/py/bin/python" android/app/src/test/fakes/fake_tvs.py "$RUNNER_TEMP/tvs" > "$RUNNER_TEMP/tvs.log" 2>&1 &
+          for u in http://127.0.0.1:8097/ http://127.0.0.1:18300/log; do curl -fs --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null $u; done
+          cd android && ./gradlew --no-daemon testDebugUnitTest
+
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HUB_PASSWORD: phone-test-password
+      API: "35"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - name: Start a hub, the emulator, and build both versions
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cfg" "$RUNNER_TEMP/files/Photos"
+          convert -size 640x480 gradient:orange-navy "$RUNNER_TEMP/files/Photos/sunset.jpg"
+          docker run -d --name hub -p 8080:8080 -e HUB_PASSWORD="$HUB_PASSWORD" -e TZ=UTC -v "$RUNNER_TEMP/cfg:/config" -v "$RUNNER_TEMP/files:/data/shelf" "ghcr.io/${GITHUB_REPOSITORY_OWNER}/s71-hub:latest"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sm="$ANDROID_HOME/cmdline-tools/latest/bin"
+          img="system-images;android-$API;google_apis;x86_64"
+          yes | "$sm/sdkmanager" --licenses >/dev/null || true
+          "$sm/sdkmanager" emulator platform-tools "$img" >/dev/null
+          echo no | "$sm/avdmanager" create avd -n phone -k "$img" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 3 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          tag="$(git ls-remote --tags origin 'android-v1.*' | sed 's#.*refs/tags/##' | grep -v '\^' | sort -V | tail -1)"
+          echo "the version before: $tag"
+          git fetch -q --depth 1 origin "refs/tags/$tag:refs/tags/$tag"
+          git worktree add -q "$RUNNER_TEMP/old" "$tag"
+          (cd "$RUNNER_TEMP/old/android" && ./gradlew --no-daemon -q assembleDebug)
+          (cd android && ./gradlew --no-daemon -q assembleDebug)
+          curl -fs --retry 30 --retry-all-errors --retry-delay 2 -o /dev/null http://127.0.0.1:8080/healthz
+      - name: Use the app
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          sleep 10
+          python3 android/e2e/phone.py "$RUNNER_TEMP/old/android/app/build/outputs/apk/debug/app-debug.apk" android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/shots"
+      - name: Pictures
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/shots" && montage *.png -resize 360x -tile 6x -geometry +8+8 -background '#444' -title "" all.jpg && rm -f *.png && ls -l
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: phone-pictures, path: "${{ runner.temp }}/shots", retention-days: 14 }
+      - name: The hub's log
+        if: failure()
+        run: docker logs hub 2>&1 | tail -60
