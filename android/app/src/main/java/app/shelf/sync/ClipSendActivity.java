@@ -29,7 +29,9 @@ import java.util.regex.Pattern;
  * clipboard; Android lets only the app in front read it, so it reads once it has the focus).
  */
 public class ClipSendActivity extends Activity {
-    private boolean done;
+    /** Opened by ClipWatch after a copy: say nothing unless sending fails. */
+    static final String EXTRA_QUIET = "quiet";
+    private boolean done, quiet;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -41,6 +43,9 @@ public class ClipSendActivity extends Activity {
             return;
         }
         Intent in = getIntent();
+        quiet = in.getBooleanExtra(EXTRA_QUIET, false);
+        // If the focus never comes (another window holds it), don't stay open.
+        if (quiet) getWindow().getDecorView().postDelayed(() -> { if (!done) { done = true; finish(); } }, 3000);
         if (Intent.ACTION_SEND.equals(in.getAction())) {
             done = true;
             share(in);
@@ -213,12 +218,14 @@ public class ClipSendActivity extends Activity {
         if (u != null && type != null && type.startsWith("image/")) {
             if (("image:" + u.getLastPathSegment()).equals(ClipService.applied)) { finishWith("That came from your other device"); return; }
             sendImage(u, "copy");
+            if (quiet) finish(); // it's read; sending carries on without the screen in the way
             return;
         }
         CharSequence t = it.coerceToText(this);
         if (t == null || t.toString().trim().isEmpty()) { finishWith("The clipboard holds nothing to send"); return; }
         if (t.toString().equals(ClipService.applied)) { finishWith("That came from your other device"); return; }
         sendText(t.toString(), "copy");
+        if (quiet) finish();
     }
 
     private void sendText(String text, String source) {
@@ -253,7 +260,7 @@ public class ClipSendActivity extends Activity {
 
     private void finishWith(String msg) {
         runOnUiThread(() -> {
-            Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_SHORT).show();
+            if (!quiet || msg.startsWith("Not sent")) Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_SHORT).show();
             finish();
         });
     }

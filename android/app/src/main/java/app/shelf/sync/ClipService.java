@@ -93,12 +93,14 @@ public class ClipService extends Service {
             worker = new Thread(this::run, "clip-stream");
             worker.start();
         }
+        ClipWatch.start(this);
         return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
         if (worker != null) worker.interrupt();
+        ClipWatch.stop(this);
         state = "Off";
         super.onDestroy();
     }
@@ -287,6 +289,7 @@ public class ClipService extends Service {
             cd.getDescription().setExtras(extras);
         }
         applied = text;
+        ClipWatch.appliedAt = android.os.SystemClock.elapsedRealtime();
         cm.setPrimaryClip(cd);
     }
 
@@ -294,6 +297,7 @@ public class ClipService extends Service {
         Uri u = ClipImages.uri(id);
         ClipboardManager cm = c.getSystemService(ClipboardManager.class);
         applied = "image:" + id;
+        ClipWatch.appliedAt = android.os.SystemClock.elapsedRealtime();
         cm.setPrimaryClip(ClipData.newUri(c.getContentResolver(), "Picture from S71 Hub", u));
     }
 

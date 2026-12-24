@@ -53,7 +53,58 @@ public class ClipActivity extends Activity {
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuResult);
         draw();
+    }
+
+    @Override
+    protected void onDestroy() {
+        rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuResult);
+        super.onDestroy();
+    }
+
+    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener shizukuResult = (code, result) -> {
+        if (code != ClipWatch.REQUEST) return;
+        if (result == PackageManager.PERMISSION_GRANTED) Ui.IO.execute(() -> { ClipWatch.grantOverlay(this); runOnUiThread(() -> instantSwitch(true)); });
+        else runOnUiThread(() -> { Toast.makeText(this, "Shizuku didn't allow it, so copies are sent with the tile or Share as before", Toast.LENGTH_LONG).show(); draw(); });
+    };
+
+    /** Turns instant sending on once Shizuku and the overlay are allowed. */
+    private void instantOn() {
+        ClipClient.sp(this).edit().putBoolean("instant", true).apply();
+        ClipWatch.stop(this);
+        ClipService.sync(this);
+        ClipWatch.start(this);
+        draw();
+    }
+
+    private void instantSwitch(boolean on) {
+        if (!on) {
+            ClipClient.sp(this).edit().putBoolean("instant", false).apply();
+            ClipWatch.stop(this);
+            draw();
+            return;
+        }
+        if (!ClipWatch.shizukuRunning()) {
+            Toast.makeText(this, "Start Shizuku first, then turn this on", Toast.LENGTH_LONG).show();
+            Intent i = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+            if (i != null) startActivity(i);
+            draw();
+            return;
+        }
+        if (!ClipWatch.shizukuAllowed()) {
+            rikka.shizuku.Shizuku.requestPermission(ClipWatch.REQUEST); // the answer comes to shizukuResult
+            return;
+        }
+        Ui.IO.execute(() -> {
+            boolean overlay = ClipWatch.grantOverlay(this);
+            runOnUiThread(() -> {
+                if (overlay) { instantOn(); return; }
+                Toast.makeText(this, "Allow \"Display over other apps\" for Shelf, then come back", Toast.LENGTH_LONG).show();
+                ClipClient.sp(this).edit().putBoolean("instant", true).apply();
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+            });
+        });
     }
 
     @Override
@@ -68,7 +119,8 @@ public class ClipActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        draw(); // notification access or battery may have changed in Settings
+        if (ClipWatch.wanted(this) && ClipWatch.shizukuAllowed() && ClipWatch.overlayAllowed(this)) ClipWatch.start(this);
+        draw(); // notification access, battery or the overlay may have changed in Settings
         h.post(tick);
     }
 
@@ -167,7 +219,22 @@ public class ClipActivity extends Activity {
         now.setOnClickListener(v -> startActivity(new Intent(this, ClipSendActivity.class)));
         send.addView(now, Ui.weight(this, 0));
         Ui.add(page, send, 12);
-        Ui.add(page, Ui.text(this, "Android lets apps read the clipboard only while they're open. To send something you copied, tap above, use the \"Send clipboard\" tile in Quick Settings, or Share → Send to my PC. Screenshots too.", 13, R.color.dim, false), 8);
+        Ui.add(page, Ui.text(this, ClipWatch.wanted(this) && ClipWatch.shizukuAllowed()
+                ? "What you copy is sent at once (below). The button, the \"Send clipboard\" tile and Share → Send to my PC still work too."
+                : "Android lets apps read the clipboard only while they're open. To send something you copied, tap above, use the \"Send clipboard\" tile in Quick Settings, or Share → Send to my PC. Screenshots too. Or turn on sending at once, below.", 13, R.color.dim, false), 8);
+
+        LinearLayout inst = Ui.row(this);
+        LinearLayout itxt = Ui.column(this);
+        itxt.addView(Ui.text(this, "Send what I copy right away", 16, R.color.text, false));
+        itxt.addView(Ui.text(this, "Copy on this phone and paste on your PC at once, with no tap. Uses Shizuku: it notices the copy, and a see-through screen opens for a blink to read it. " + ClipWatch.state(this) + ".", 13, R.color.dim, false));
+        inst.addView(itxt, Ui.weight(this, 0));
+        Switch isw = new Switch(this);
+        isw.setChecked(ClipWatch.wanted(this));
+        isw.setContentDescription("Send what I copy right away");
+        isw.setOnCheckedChangeListener((v, on) -> instantSwitch(on));
+        inst.addView(isw);
+        inst.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        Ui.add(page, inst, 8);
         if (Build.VERSION.SDK_INT >= 33) {
             Button tile = Ui.button(this, "Add the Quick Settings tile", false);
             tile.setOnClickListener(v -> getSystemService(StatusBarManager.class).requestAddTileService(new ComponentName(this, ClipTile.class),

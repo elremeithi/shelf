@@ -14,8 +14,8 @@ android {
         applicationId 'app.shelf.sync'
         minSdk 26
         targetSdk 35
-        versionCode 11
-        versionName '1.10'
+        versionCode 12
+        versionName '1.11'
     }
 
     signingConfigs {
@@ -36,6 +36,10 @@ android {
             if (ks) signingConfig signingConfigs.release
         }
     }
+
+    // Shizuku's API (rikka.shizuku, moe.shizuku and its AIDL) is copied into the app from
+    // github.com/RikkaApps/Shizuku-API (Apache 2.0), so the build needs no extra download.
+    buildFeatures { aidl true }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
