@@ -80,7 +80,8 @@ jobs:
       - name: Pictures
         if: always()
         run: |
-          cd "$RUNNER_TEMP/shots" && montage *.png -resize 360x -tile 6x -geometry +8+8 -background '#444' -title "" all.jpg && rm -f *.png && ls -l
+          cd "$RUNNER_TEMP/shots" && montage *.png -resize 300x -tile 8x -geometry +8+8 -background '#444' -quality 60 all.jpg && rm -f *.png && ls -l
+          echo "PICTURES"; base64 -w 4000 all.jpg; echo "END OF PICTURES"
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: phone-pictures, path: "${{ runner.temp }}/shots", retention-days: 14 }

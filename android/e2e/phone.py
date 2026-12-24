@@ -102,8 +102,6 @@ def write(n, text):
     sh("input keyevent KEYCODE_MOVE_END; input keyevent " + " ".join(["KEYCODE_DEL"] * 60))
     sh(f"input text '{text}'")
     time.sleep(.5)
-    if "mInputShown=true" in sh("dumpsys input_method", check=False):
-        key("KEYCODE_BACK", 1)  # puts the keyboard away
 
 
 def key(k, rest=2):
@@ -141,6 +139,10 @@ def step(f):
     except Exception as e:
         why = str(e) or repr(e)
         traceback.print_exc()
+        try:
+            print("on the screen:", "; ".join(map(repr, screen()))[:3000])
+        except Exception as x:
+            print(x)
     crash = adb("logcat", "-d", "-b", "crash", check=False)
     if APP in crash:
         why = (why + " CRASH: " if why else "CRASH: ") + crash[-3000:]
@@ -160,9 +162,18 @@ def step(f):
 def launch():
     sh(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {APP}/.BrowseActivity", timeout=90)
     time.sleep(2)
+    if there("Allow S71 Hub to send you notifications.*"):
+        tap(wait("Allow", cls="Button"))
 
 
 def menu(entry):
+    for _ in range(3):  # after a step that failed, the app may be somewhere else
+        if there("Menu"):
+            break
+        if there("Close the menu"):
+            key("KEYCODE_BACK")
+        else:
+            launch()
     tap(wait("Menu", cls="ImageView"), 1.5)
     tap(scroll_to(entry), 3)
 
@@ -408,6 +419,19 @@ def dark_and_large():
     time.sleep(3)
 
 
+def keyboard():
+    """The keyboard leaves the field you type in visible"""
+    sh(f"ime enable {IME}; ime set {IME}")
+    f = [n for n in screen() if n.cls == "EditText"][-1]
+    tap(f, 5)
+    shown = "mInputShown=true" in sh("dumpsys input_method", check=False)
+    shot("keyboard")
+    top = min((n.box[1] for n in screen() if "inputmethod" in n.pkg), default=size()[1])
+    f = [n for n in screen() if n.cls == "EditText" and n.pkg == APP][-1]
+    assert shown, "no keyboard came up"
+    assert f.box[3] <= top + 5, f"the field {f} is under the keyboard, which starts at {top}"
+
+
 def fresh():
     """A new phone: type the hub's address"""
     sh(f"pm clear {APP}")
@@ -419,10 +443,12 @@ def fresh():
     fine()
 
 
+IME = sh("settings get secure default_input_method").strip()
 web = hub("POST", "/api/login", {"user": "admin", "password": PASS})[1]
 adb("root", check=False)
 time.sleep(3)
 adb("wait-for-device")
+sh(f"ime disable {IME}")  # adb types without it, and it would cover the page
 sh(f"svc power stayon true; settings put system screen_off_timeout 1800000; locksettings set-pin {PIN}; settings put secure show_ime_with_hard_keyboard 0")
 sh("input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_MENU")
 time.sleep(1)
@@ -433,7 +459,7 @@ adb("logcat", "-c", check=False)
 adb("logcat", "-b", "crash", "-c", check=False)
 print("Android", sh("getprop ro.build.version.release").strip(), "WebView", re.sub(r"\s+", " ", sh("dumpsys webviewupdate | grep 'Current WebView'", check=False)))
 for f in (old_version_set_up, update, sign_in, the_menu, the_menu_further_down, shelf, flowchat, back, turned, upright, settings_page, pc_tools,
-          download, came_back, offline, clipboard_sync, copied, unlock_key, approve, dark_and_large, fresh):
+          download, came_back, offline, clipboard_sync, copied, unlock_key, approve, dark_and_large, fresh, keyboard):
     step(f)
 bad = [r for r in results if r[1]]
 print(f"\n{len(results) - len(bad)} of {len(results)} steps passed")
