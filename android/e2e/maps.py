@@ -119,14 +119,27 @@ def vela_drives():
     sh(f"rm {path.group(0)}; setprop debug.vela.tune.devCommands 0")
 
 
+def switch(what):
+    """Turns a switch on, and looks whether it is"""
+    scroll_to(what)
+    tap(next(n for n in screen() if n.cls == "Switch" and n.desc == what), 3)
+
+
+def is_on(what):
+    scroll_to(what)
+    return next(n for n in screen() if n.cls == "Switch" and n.desc == what).checked
+
+
 def brought_over():
     """The app fetches the drive through Shizuku and the hub knows its name"""
     was = suggestions()
     menu("Timeline recording")
-    tap(scroll_to("Vela Maps: where my drives went"), 3)
+    switch("Vela Maps: where my drives went")
+    shot("asks-for-shizuku")
     if there("Allow all the time"):
-        tap(wait("Allow all the time"), 3)
-    tap(scroll_to("Also the way there"), 2)
+        tap(wait("Allow all the time"), 4)
+    assert is_on("Vela Maps: where my drives went")
+    switch("Also the way there")
     tap(scroll_to("Look for drives now"), 9)
     shot("brought-over-first")
     if suggestions() == was and there("Look for drives now"):
