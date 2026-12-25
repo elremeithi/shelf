@@ -60,7 +60,7 @@ public class PrivacyAuditTest {
         m.put("dumpsys account", "2\n");
         m.put("dumpsys network_time", "  getNtpConfig()=NtpConnectionInfo{mServerUris=[ntp://time.android.com], mTimeout=PT5S}\n");
         m.put("dumpsys deviceidle", "system-excidle,com.google.android.gsf,10128\nsystem,com.google.android.gms,10128\nuser,org.example.bank,10200\n");
-        m.put("dumpsys package packages", "  Package [com.google.android.gms] (1):\n      com.google.android.c2dm.permission.RECEIVE: granted=true\n  Package [org.example.bank] (2):\n      com.google.android.c2dm.permission.RECEIVE: granted=true\n      com.google.android.gms.permission.AD_ID: granted=true\n");
+        m.put("dumpsys package packages", "  Package [com.google.android.gms] (1):\n      com.google.android.c2dm.permission.RECEIVE: granted=true\n  Package [com.android.imsserviceentitlement] (3):\n      com.google.android.c2dm.permission.RECEIVE: granted=true\n  Package [org.example.bank] (2):\n      com.google.android.c2dm.permission.RECEIVE: granted=true\n      com.google.android.gms.permission.AD_ID: granted=true\n");
         return m;
     }
 

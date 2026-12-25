@@ -93,7 +93,7 @@ def shizuku_runs():
 
 def vela_drives():
     """A short drive in Vela Maps, which it records"""
-    adb("install", "-g", VELA, t=240)
+    adb("install", "-g", VELA, timeout=240)
     print("Vela", sh("dumpsys package app.vela | grep -m1 versionName").strip())
     sh("am start -W -n $(cmd package resolve-activity --brief app.vela | tail -1)", timeout=90)
     time.sleep(12)

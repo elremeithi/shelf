@@ -97,6 +97,7 @@ final class PrivacyAudit {
         List<String> missing = new ArrayList<>();
         Map<String, App> apps = new TreeMap<>();
         int[] others = {0, 0, 0};
+        Set<String> yours = new HashSet<>(); // your other apps: only counted
         Map<String, String> prop = new HashMap<>();
         Set<String> os = new HashSet<>();
         sh.read("getprop", s -> { Matcher m = Pattern.compile("^\\[([^\\]]+)\\]: \\[(.*)\\]").matcher(s); if (m.find()) prop.put(m.group(1), m.group(2)); });
@@ -107,7 +108,7 @@ final class PrivacyAudit {
             String path = m.group(1), id = m.group(2), from = m.group(3).equals("null") ? "" : m.group(3), uid = m.group(4);
             if (id.startsWith("app.grapheneos.")) os.add("grapheneos");
             if (path.contains("/overlay/")) return;
-            if (!google(id)) { if (path.startsWith("/data/")) others[0]++; return; }
+            if (!google(id)) { if (path.startsWith("/data/") && yours.add(id)) others[0]++; return; }
             apps.put(id, new App(id, path, from, uid == null ? -1 : Integer.parseInt(uid.split(",")[0]) % 100000));
         });
         int n = 0, of = apps.size() + 12;
@@ -188,8 +189,7 @@ final class PrivacyAudit {
         sh.read("dumpsys package packages | grep -E '^  Package |c2dm.permission.RECEIVE: granted=true|permission.AD_ID: granted=true'", s -> {
             Matcher m = HEAD.matcher(s);
             if (m.find()) { on[0] = m.group(2); return; }
-            if (google(on[0])) return;
-            others[s.contains("c2dm") ? 1 : 2]++;
+            if (yours.contains(on[0])) others[s.contains("c2dm") ? 1 : 2]++;
         });
         step.at(of, of);
 
