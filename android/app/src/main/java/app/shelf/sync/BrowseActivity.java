@@ -820,6 +820,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     // ---------- links out, files, full screen ----------
 
     void openOutside(Uri u) {
+        if (FastmailActivity.takes(this, u)) { startActivity(new Intent(this, FastmailActivity.class).setData(u)); return; }
         try { startActivity(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); }
         catch (Exception e) { Toast.makeText(this, "No app on this phone opens that link", Toast.LENGTH_SHORT).show(); }
     }
@@ -832,16 +833,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     boolean choose(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams p) {
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         fileCallback = cb;
-        Set<String> types = new LinkedHashSet<>();
-        for (String t : p.getAcceptTypes()) for (String x : t.split(",")) {
-            x = x.trim();
-            if (x.startsWith(".")) x = String.valueOf(MimeTypeMap.getSingleton().getMimeTypeFromExtension(x.substring(1).toLowerCase(java.util.Locale.ROOT)));
-            if (!x.isEmpty()) types.add(x.contains("/") ? x : "*/*"); // a kind Android has no name for: show every file
-        }
-        Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(types.size() == 1 ? types.iterator().next() : "*/*")
-                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() != WebChromeClient.FileChooserParams.MODE_OPEN);
-        if (types.size() > 1 && !types.contains("*/*")) i.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
-        try { startActivityForResult(Intent.createChooser(i, "Upload to the hub"), PICK_FILES); }
+        try { startActivityForResult(Intent.createChooser(WebPick.ask(p), "Upload to the hub"), PICK_FILES); }
         catch (Exception e) { fileCallback = null; return false; }
         return true;
     }
@@ -850,14 +842,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req != PICK_FILES || fileCallback == null) return;
-        List<Uri> out = new ArrayList<>();
-        if (res == RESULT_OK && data != null) {
-            if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) out.add(data.getClipData().getItemAt(i).getUri());
-            else if (data.getData() != null) out.add(data.getData());
-        }
-        // The app that answers picks the address: it mustn't point at this app's own files.
-        out.removeIf(u -> u == null || !"content".equals(u.getScheme()) || String.valueOf(u.getAuthority()).contains(getPackageName()));
-        fileCallback.onReceiveValue(out.isEmpty() ? null : out.toArray(new Uri[0]));
+        fileCallback.onReceiveValue(WebPick.picked(this, res, data));
         fileCallback = null;
     }
 

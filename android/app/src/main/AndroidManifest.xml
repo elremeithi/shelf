@@ -72,6 +72,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Fastmail's own web app on a tablet, beside the hub in the list of recent apps. -->
+        <activity
+            android:name=".FastmailActivity"
+            android:exported="false"
+            android:label="Fastmail"
+            android:theme="@style/AppTheme.Shell"
+            android:launchMode="singleTask"
+            android:taskAffinity="app.shelf.sync.fastmail"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize|density|uiMode|fontScale|locale|layoutDirection" />
         <activity
             android:name=".MainActivity"
             android:label="Sync folders"

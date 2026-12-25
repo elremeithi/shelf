@@ -15,6 +15,7 @@ import android.webkit.MimeTypeMap;
 import android.webkit.URLUtil;
 import android.webkit.WebMessage;
 import android.webkit.WebMessagePort;
+import android.webkit.WebView;
 import android.widget.Toast;
 
 import org.json.JSONObject;
@@ -29,7 +30,7 @@ import java.util.UUID;
 final class WebSave {
     private WebSave() {}
 
-    static void start(Activity a, HubWeb w, String url, String disposition, String mime) {
+    static void start(Activity a, WebView w, String url, String disposition, String mime) {
         if (Build.VERSION.SDK_INT < 29 && a.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             a.requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 3);
             say(a, "Allow this, then tap the download again");
@@ -56,7 +57,7 @@ final class WebSave {
      * A file the page made itself (a settings file, say) exists only inside the page, so the page
      * hands it over: once, through a message port that this download opened and that closes after.
      */
-    private static void made(Activity a, HubWeb w, String url) {
+    private static void made(Activity a, WebView w, String url) {
         WebMessagePort[] port = w.createWebMessageChannel();
         port[0].setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
             @Override
@@ -86,7 +87,7 @@ final class WebSave {
                 + "var f=new FileReader();f.onload=function(){p.postMessage(JSON.stringify({name:n,data:f.result}))};f.readAsDataURL(b)})"
                 + ".catch(function(x){p.postMessage(JSON.stringify({error:x.message}))})}addEventListener('message',h)})("
                 + JSONObject.quote(url) + "," + JSONObject.quote(word) + ")";
-        Uri page = Uri.parse(w.base);
+        Uri page = Uri.parse(w instanceof HubWeb ? ((HubWeb) w).base : String.valueOf(w.getUrl()));
         // Only a page still at the hub's own address gets the message.
         w.evaluateJavascript(js, v -> w.postWebMessage(new WebMessage(word, new WebMessagePort[]{port[1]}), Uri.parse(page.getScheme() + "://" + page.getAuthority())));
     }
