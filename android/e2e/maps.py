@@ -177,6 +177,39 @@ def recording():
     assert is_on("Record my location")
 
 
+def followed():
+    """A drive with a map app is recorded closely, and the trip says which app it was"""
+    start = int(sh("date +%s%3N"))
+    adb("emu", "geo", "fix", str(FROM[1]), str(FROM[0]), "20", "8", "0")
+    sh("am start -W -n $(cmd package resolve-activity --brief app.vela | tail -1)", timeout=90)
+    time.sleep(8)
+    sh("setprop debug.vela.tune.devCommands 1")
+    dev("route", TO)
+    time.sleep(10)
+    for _ in range(6):
+        if "ok: starting" in dev("start"):
+            break
+        time.sleep(5)
+    for i in range(55):  # 15 metres a second, one position a second
+        adb("emu", "geo", "fix", f"{FROM[1] + i * .00017:.6f}", str(FROM[0]), "20", "8", "30")
+        time.sleep(1)
+        if i == 25:  # what Android really prints, for MapAppsTest
+            print("who uses GPS:\n" + sh("dumpsys location | grep -A14 -m1 'gps provider:'", check=False)[:1800])
+    dev("end")
+    sh("setprop debug.vela.tune.devCommands 0")
+    kept = [json.loads(l) for l in sh(f"cat /data/data/{APP}/files/timeline-queue.jsonl", check=False).splitlines()]
+    mine = [p for p in kept if p["t"] >= start and p["lon"] > FROM[1] + .0005 and not p.get("fill")]
+    print("kept on the way:", json.dumps(mine)[:1500])
+    assert len(mine) >= 4, "the drive wasn't recorded closely"
+    assert sum(p.get("via") == "Vela Maps" for p in mine) >= 3, "it doesn't say which app it was"
+    menu("Timeline recording")
+    shot("followed")
+    tap(scroll_to("Send now"), 8)
+    day = hub("GET", "/api/timeline/day?tz=UTC&date=" + time.strftime("%Y-%m-%d", time.gmtime(mine[-1]["t"] / 1000)), cookie=phone.web)[0]
+    print("trips:", json.dumps(day["trips"])[:900])
+    assert any(t.get("via") == "Vela Maps" and t["mode"] == "driving" and t["end"] >= mine[-1]["t"] for t in day["trips"]), day["trips"]
+
+
 def copies():
     """What's copied in another app goes to the other devices at once, with Shizuku"""
     menu("Clipboard sync")
@@ -202,6 +235,6 @@ def copies():
 
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
-for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, copies):
+for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed, copies):
     step(f)
 phone.finish()

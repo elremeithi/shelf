@@ -132,7 +132,7 @@ final class VelaTrips {
                 long at = Long.parseLong(f[2]);
                 if (at < 1_000_000_000_000L || at - last < 10_000) continue;
                 float acc = f.length > 6 && !f[6].isEmpty() ? Float.parseFloat(f[6]) : 20, speed = f.length > 4 && !f[4].isEmpty() ? Float.parseFloat(f[4]) : Float.NaN;
-                t.points.add(TimelineStore.line(at, Double.parseDouble(f[0]), Double.parseDouble(f[1]), Float.isNaN(acc) ? 20 : acc, speed, Double.NaN, -1));
+                t.points.add(TimelineStore.line(at, Double.parseDouble(f[0]), Double.parseDouble(f[1]), Float.isNaN(acc) ? 20 : acc, speed, Double.NaN, -1, "Vela Maps", true));
                 last = at;
             } catch (NumberFormatException | ArrayIndexOutOfBoundsException ignored) { }
         }

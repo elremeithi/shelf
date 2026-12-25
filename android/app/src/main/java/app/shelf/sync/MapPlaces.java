@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 /**
  * Places other map apps know, for the hub's Timeline to name stays with: one shared as text and a
- * link (Google Maps, Vela Maps, Organic Maps, OsmAnd, OpenStreetMap, geo:), or a file of saved
+ * link (Google Maps, Vela Maps, Waze, Organic Maps, OsmAnd, OpenStreetMap, geo:), or a file of saved
  * places (Vela's own two, GPX, KML, GeoJSON).
  */
 final class MapPlaces {
@@ -26,7 +26,9 @@ final class MapPlaces {
     static final class Place {
         final String name;
         final double lat, lon;
-        Place(String name, double lat, double lon) { this.name = name; this.lat = lat; this.lon = lon; }
+        final boolean sure; // whether the name is only that: Waze's comes in a sentence, in the phone's language
+        Place(String name, double lat, double lon) { this(name, lat, lon, true); }
+        Place(String name, double lat, double lon, boolean sure) { this.name = name; this.lat = lat; this.lon = lon; this.sure = sure; }
         boolean located() { return !Double.isNaN(lat); }
         @Override public String toString() { return name + " " + lat + "," + lon; }
     }
@@ -39,7 +41,8 @@ final class MapPlaces {
     private static final Pattern URL_IN = Pattern.compile("(?:https?|geo):[^\\s<>\"']+", Pattern.CASE_INSENSITIVE);
     private static final Pattern[] POINT = {
             Pattern.compile("!3d" + N + "!4d" + N),                                   // Google Maps: the place itself
-            Pattern.compile("[?&](?:q|query|ll|destination|daddr|center)=[^&#]*?" + N + "\\s*,\\s*" + N), // before @, the middle of the screen
+            Pattern.compile("[?&](?:q|query|ll|latlng|destination|daddr|center)=[^&#]*?" + N + "\\s*,\\s*" + N), // before @, the middle of the screen
+            Pattern.compile("[?&]to=ll\\." + N + "\\s*,\\s*" + N),                      // Waze's map on the web
             Pattern.compile("[?&]mlat=" + N + "&mlon=" + N),                          // OpenStreetMap
             Pattern.compile("^geo:" + N + "," + N),
             Pattern.compile("@" + N + "," + N),
@@ -61,7 +64,26 @@ final class MapPlaces {
         h = h.toLowerCase(Locale.ROOT);
         if (p == null) p = "";
         return google(h) && (h.startsWith("maps.") || p.startsWith("/maps")) || h.equals("goo.gl") && p.startsWith("/maps")
-                || h.equals("omaps.app") || h.equals("ge0.me") || h.equals("comaps.at") || h.equals("www.openstreetmap.org") || h.equals("openstreetmap.org") || h.equals("osmand.net") && p.startsWith("/map");
+                || h.equals("omaps.app") || h.equals("ge0.me") || h.equals("comaps.at") || h.equals("www.openstreetmap.org") || h.equals("openstreetmap.org") || h.equals("osmand.net") && p.startsWith("/map")
+                || waze(h) && p.matches("/(?:[\\w-]+/)?(?:ul|live-?map|location)\\b.*");
+    }
+
+    private static boolean waze(String host) { return host.equals("waze.com") || host.endsWith(".waze.com"); }
+
+    private static final Pattern WAZE = Pattern.compile("https?://(?:[\\w-]+\\.)?waze\\.com/ul/h([0-9b-hjkmnp-z]{5,12})(?![\\w])");
+
+    /** Waze's short code is a geohash: five bits a letter, longitude and latitude in turn. */
+    private static double[] geohash(String code) {
+        double[] lat = {-90, 90}, lon = {-180, 180};
+        boolean east = true;
+        for (char ch : code.toCharArray()) {
+            int c = "0123456789bcdefghjkmnpqrstuvwxyz".indexOf(ch);
+            for (int bit = 16; bit > 0; bit >>= 1, east = !east) {
+                double[] r = east ? lon : lat;
+                r[(c & bit) != 0 ? 0 : 1] = (r[0] + r[1]) / 2;
+            }
+        }
+        return new double[]{(lat[0] + lat[1]) / 2, (lon[0] + lon[1]) / 2};
     }
 
     /** google.com and its countries' names, and the short links of Google Maps. */
@@ -88,7 +110,9 @@ final class MapPlaces {
             if (Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180 && (at[0] != 0 || at[1] != 0)) return at;
         }
         Matcher m = Pattern.compile("https?://(?:omaps\\.app|ge0\\.me|comaps\\.at)/([A-Za-z0-9_-]{10})(?:/|$)").matcher(url);
-        return m.find() ? ge0(m.group(1)) : null;
+        if (m.find()) return ge0(m.group(1));
+        m = WAZE.matcher(url);
+        return m.find() ? geohash(m.group(1)) : null;
     }
 
     /** Organic Maps' short code: how near the map is, then latitude and longitude, three bits of each a letter. */
@@ -123,9 +147,11 @@ final class MapPlaces {
             if (m.find()) name = m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2).replace('+', ' ') : m.group(3).replace('_', ' ');
         }
         if (name.isEmpty() && subject != null) name = subject.trim();
+        boolean sentence = url.toLowerCase(Locale.ROOT).matches("https?://(?:[\\w-]+\\.)?waze\\.com/.*");
+        if (sentence) name = name.replaceFirst("(?i)^.*\\b(?:drive|navigate|directions|go|get) to\\s+", "").replaceFirst("[\\s:،,.-]+$", "");
         name = clean(name);
         double[] at = point(url);
-        return at == null ? new Place(name, Double.NaN, Double.NaN) : new Place(name, at[0], at[1]);
+        return at == null ? new Place(name, Double.NaN, Double.NaN) : new Place(name, at[0], at[1], !sentence);
     }
 
     static String clean(String s) {

@@ -137,7 +137,7 @@ public class ClipSendActivity extends Activity {
     // ---------------- to the Timeline: what a map app calls a place ----------------
 
     private void toTimeline(MapPlaces.Place p) {
-        if (p.located() && !p.name.isEmpty()) { sendPlaces(java.util.Collections.singletonList(p)); return; }
+        if (p.located() && !p.name.isEmpty() && p.sure) { sendPlaces(java.util.Collections.singletonList(p)); return; }
         android.widget.EditText name = new android.widget.EditText(this);
         name.setText(p.name);
         name.setHint("Name");

@@ -77,9 +77,15 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 - **To the PC:** Android lets apps read the clipboard only while they're open, so send with the **Send clipboard** tile in Quick Settings, Share → **Send to my PC** (text or a screenshot), or **Send my clipboard** in the app.
 - A quiet notification shows while the live connection runs. Allow the app to run in the background (the app offers it) so nothing arrives late.
 
+**Drives with a map app** (menu → **Timeline recording**):
+
+- While Waze, Ungoogled Maps, Vela Maps, Google Maps, Organic Maps or OsmAnd leads the way, the app records the drive closely: a point every 10 seconds and one at each turn, instead of about one a minute. It listens to the positions the map app asks for anyway, so it costs no extra battery. Recording has to be on.
+- The trip then says **with Waze**, or whichever it was. Map apps don't tell others that they lead the way, so this needs [Shizuku](https://github.com/RikkaApps/Shizuku), through which the app sees which one uses GPS. Without it, notification access does for map apps that show a notification on the way.
+- Where a drive went by name comes from Vela Maps alone (below); Waze and Google Maps keep that to themselves. The hub names the stay at the end from its own lists.
+
 **Names of places for the Timeline** (menu → **Timeline recording** → **Names from your map app**):
 
-- Share a place from any map app to RaidPilot and choose **Timeline: use this name for the place**. The hub then offers that name for the times you were there. A file of saved places (GPX, KML, GeoJSON, or Vela Maps' own) brings all its names at once. Google's short links don't say where they lead, so the app first asks whether it may ask Google.
+- Share a place from any map app (Waze too) to RaidPilot and choose **Timeline: use this name for the place**. The hub then offers that name for the times you were there. A file of saved places (GPX, KML, GeoJSON, or Vela Maps' own) brings all its names at once. Google's short links don't say where they lead, so the app first asks whether it may ask Google.
 - With [Vela Maps](https://github.com/PimpinPumpkin/Vela) and Shizuku, the app also fetches where your drives went, and the way there if you like. Switch on **Save my trips** in Vela Maps first. It uses commands Vela Maps has for its own developers, which work only while its map is open, and leaves everything there as it was.
 - The app only sends names and points. It never gets to see where you've been.
 - Shizuku lists apps under **Authorized applications**. RaidPilot is there from version 2.3 on; earlier versions couldn't connect to it.

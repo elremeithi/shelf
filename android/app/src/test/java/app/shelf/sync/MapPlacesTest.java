@@ -40,12 +40,23 @@ public class MapPlacesTest {
         place("Have a look at this place: https://omaps.app/wzB-aCNyN-/The_Bean", "The Bean", 25.1001, 55.2002);
         assertEquals(-33.86, MapPlaces.point("https://omaps.app/wMPvze_tbc")[0], 2e-5);
         assertEquals(-70.5, MapPlaces.point("https://omaps.app/wMPvze_tbc")[1], 2e-5);
+        // Waze: a sentence with the name in it, and a short code (a geohash) or the point itself
+        place("Use Waze to drive to The Bean: https://waze.com/ul/hthrqb17d9v", "The Bean", 25.1001, 55.2002);
+        place("https://waze.com/ul/hr3gx2ux9gg", "", -33.8568, 151.2153);
+        place("The Bean\nhttps://ul.waze.com/ul?place=ChIJx.4&ll=25.10010000%2C55.20020000&navigate=yes&utm_source=waze_app", "The Bean", 25.1001, 55.2002);
+        place("https://www.waze.com/en-GB/live-map/directions?navigate=yes&to=ll.25.1001%2C-55.2002", "", 25.1001, -55.2002);
+        place("https://www.waze.com/livemap/directions?latlng=25.1001%2C55.2002", "", 25.1001, 55.2002);
+        assertFalse(MapPlaces.shared("Use Waze to drive to The Bean: https://waze.com/ul/hthrr0123", null).sure);
+        assertTrue(MapPlaces.shared("The Bean\nhttps://maps.google.com/?q=25.1001,55.2002", null).sure);
+        assertFalse(MapPlaces.shared("https://www.waze.com/live-map/directions/ae/dubai/the-bean?to=place.ChIJabc", null).located());
+        // Ungoogled Maps is Google Maps changed, and shares the same way
+        assertEquals("The Bean", MapPlaces.shared("The Bean\n12 Palm St - Dubai\nhttps://maps.app.goo.gl/AbCd123?g_st=ac", null).name);
         // only a name: where it is has to be asked
         MapPlaces.Place p = MapPlaces.shared("The Bean\nhttps://maps.app.goo.gl/AbCd123", null);
         assertEquals("The Bean", p.name);
         assertFalse(p.located());
         assertFalse(MapPlaces.shared("The Bean\nhttps://www.google.com/maps?cid=123456789", null).located());
-        for (String s : new String[]{"hello", "https://example.com/maps/@25.1,55.2", "https://www.google.com/search?q=25.1,55.2", "https://google.com.evil.example/maps/@25.1,55.2", "", null})
+        for (String s : new String[]{"hello", "https://example.com/maps/@25.1,55.2", "https://www.google.com/search?q=25.1,55.2", "https://google.com.evil.example/maps/@25.1,55.2", "https://notwaze.com/ul/hthrr0123", "https://www.waze.com/company?ll=25.1,55.2", "", null})
             assertNull(s, MapPlaces.shared(s, null));
     }
 
@@ -71,6 +82,8 @@ public class MapPlacesTest {
         assertEquals(2, t.points.size()); // one in ten seconds
         assertEquals(1766600012000L, new JSONObject(t.points.get(1)).getLong("t"));
         assertEquals(6.0, new JSONObject(t.points.get(1)).getDouble("acc"), 0);
+        assertEquals("Vela Maps", new JSONObject(t.points.get(1)).getString("via"));
+        assertTrue(new JSONObject(t.points.get(1)).getBoolean("fill"));
         assertEquals("", VelaTrips.parse("META,Trip,1766600000000,25.1,55.2,900").name);
         assertEquals("", VelaTrips.parse("META,25.10010 55.20020,1766600000000,25.1,55.2,900").name);
         assertNull(VelaTrips.parse("something else"));

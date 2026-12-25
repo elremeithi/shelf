@@ -28,7 +28,10 @@ final class TimelineStore {
     private static File file(Context c) { return new File(c.getFilesDir(), "timeline-queue.jsonl"); }
 
     /** One point as the hub's upload takes it; NaN or a negative battery leaves a field out. */
-    static String line(long t, double lat, double lon, float acc, float speed, double alt, int bat) {
+    static String line(long t, double lat, double lon, float acc, float speed, double alt, int bat) { return line(t, lat, lon, acc, speed, alt, bat, "", false); }
+
+    /** ... with the map app that led the way, if any; fill: only for times the hub knows nothing else about. */
+    static String line(long t, double lat, double lon, float acc, float speed, double alt, int bat, String via, boolean fill) {
         StringBuilder b = new StringBuilder(96);
         b.append("{\"t\":").append(t)
                 .append(",\"lat\":").append(String.format(Locale.ROOT, "%.6f", lat))
@@ -37,6 +40,8 @@ final class TimelineStore {
         if (!Float.isNaN(speed)) b.append(",\"speed\":").append(String.format(Locale.ROOT, "%.1f", speed));
         if (!Double.isNaN(alt)) b.append(",\"alt\":").append(Math.round(alt));
         if (bat >= 0) b.append(",\"bat\":").append(bat);
+        if (!via.isEmpty()) b.append(",\"via\":").append(org.json.JSONObject.quote(via));
+        if (fill) b.append(",\"fill\":true");
         return b.append('}').toString();
     }
 

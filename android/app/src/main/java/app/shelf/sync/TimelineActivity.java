@@ -112,8 +112,8 @@ public class TimelineActivity extends Activity {
 
     private void shizukuTap() { askShizuku(SHIZUKU_REQ); }
 
-    /** Shizuku for Vela's drives alone: unlike the above, it changes none of this app's own permissions. */
-    private void shizukuForVela() { if (!ClipWatch.shizukuAllowed()) askShizuku(VELA_REQ); }
+    /** Shizuku for map apps alone: unlike the above, it changes none of this app's own permissions. */
+    private void askShizukuOnly() { if (!ClipWatch.shizukuAllowed()) askShizuku(VELA_REQ); }
 
     private void askShizuku(int why) {
         if (!ClipWatch.shizukuRunning()) {
@@ -187,7 +187,7 @@ public class TimelineActivity extends Activity {
         LinearLayout row = Ui.row(this);
         LinearLayout txt = Ui.column(this);
         txt.addView(Ui.text(this, "Record my location", 16, R.color.text, false));
-        txt.addView(Ui.text(this, "About once a minute while you move, every few minutes while you're still. Uses GPS and Android's own network location, not Google's.", 13, R.color.dim, false));
+        txt.addView(Ui.text(this, "About once a minute while you move, every few minutes while you're still, and closely while a map app leads the way. Uses GPS and Android's own network location, not Google's.", 13, R.color.dim, false));
         row.addView(txt, Ui.weight(this, 0));
         Switch sw = new Switch(this);
         sw.setChecked(TimelineService.on(this));
@@ -237,7 +237,7 @@ public class TimelineActivity extends Activity {
         acts.addView(open, Ui.weight(this, 8));
         Ui.add(page, acts, 16);
 
-        Ui.add(page, Ui.text(this, "Points wait on this phone while it's offline and go to the hub when it's back. On the hub's Timeline page you can name places, open them in Organic Maps, OsmAnd or Vela Maps, and delete a day or everything.", 13, R.color.dim, false), 12);
+        Ui.add(page, Ui.text(this, "Points wait on this phone while it's offline and go to the hub when it's back. On the hub's Timeline page you can name places, open them in your map app, and delete a day or everything.", 13, R.color.dim, false), 12);
 
         maps();
 
@@ -254,16 +254,22 @@ public class TimelineActivity extends Activity {
     // ---------- map apps ----------
 
     private void maps() {
+        Ui.add(page, Ui.text(this, "Drives with a map app", 18, R.color.text, true), 26);
+        Ui.add(page, Ui.text(this, "While Waze, Ungoogled Maps, Vela Maps or another map app leads the way, this app records the drive closely: a point every 10 seconds and at each turn. It uses the positions the map app asks for anyway, so it costs no extra battery. Recording has to be on."
+                + (ClipWatch.shizukuAllowed() ? " Shizuku tells it which app it was, and your hub shows that next to the trip." : ""), 14, R.color.dim, false), 4);
+        if (!ClipWatch.shizukuAllowed() && (ClipWatch.shizukuRunning() || getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api") != null))
+            step("Say which map app it was", "Map apps don't tell others when they lead the way. With Shizuku, this app can see which one uses GPS during a drive.", v -> askShizukuOnly());
+
         Ui.add(page, Ui.text(this, "Names from your map app", 18, R.color.text, true), 26);
-        Ui.add(page, Ui.text(this, "Share a place from Vela Maps, Google Maps, Organic Maps or another map app to RaidPilot and choose Timeline: the hub then offers its name for your stays there. A file of saved places works too: export it in the map app and share it the same way.", 14, R.color.dim, false), 4);
+        Ui.add(page, Ui.text(this, "Share a place from Vela Maps, Waze, Google Maps, Organic Maps or another map app to RaidPilot and choose Timeline: the hub then offers its name for your stays there. A file of saved places works too: export it in the map app and share it the same way.", 14, R.color.dim, false), 4);
         if (!VelaTrips.installed(this)) return;
         toggle("Vela Maps: where my drives went", "When a drive ends in Vela, the name of where it went goes to your hub. Needs Shizuku, and \"Save my trips\" turned on in Vela's settings.", "velaTrips", VelaTrips.on(this), on -> {
-            if (on) shizukuForVela();
+            if (on) askShizukuOnly();
             draw();
         });
         if (!VelaTrips.on(this)) return;
         toggle("Also the way there", "Adds each drive's points to your timeline, for when this app wasn't recording.", "velaRoute", VelaTrips.route(this), on -> { });
-        if (!ClipWatch.shizukuAllowed()) step("Allow Shizuku", "Vela keeps its drives to itself. Shizuku lets this app ask for them.", v -> shizukuForVela());
+        if (!ClipWatch.shizukuAllowed()) step("Allow Shizuku", "Vela keeps its drives to itself. Shizuku lets this app ask for them.", v -> askShizukuOnly());
         else if (!ClipActivity.listenerAllowed(this)) step("Notice when a drive ends", "Vela's notification goes away then, so this needs notification access. The same access sends one-time codes to your PC, if that's on under Clipboard sync.", v -> Ui.IO.execute(() -> {
             try { ClipWatch.shell("cmd", "notification", "allow_listener", getPackageName() + "/" + CodeListener.class.getName()); } catch (Exception e) { Log.w(TimelineService.TAG, "listener: " + e); }
             runOnUiThread(() -> {
@@ -277,7 +283,7 @@ public class TimelineActivity extends Activity {
     }
 
     private void velaNow() {
-        if (!ClipWatch.shizukuAllowed()) { shizukuForVela(); draw(); return; }
+        if (!ClipWatch.shizukuAllowed()) { askShizukuOnly(); draw(); return; }
         android.content.Context c = getApplicationContext();
         Ui.IO.execute(() -> {
             String said;
