@@ -1,7 +1,7 @@
 <resources>
     <!-- The hub's own colours (hub.css), always dark like its pages. -->
-    <color name="accent">#60CDFF</color>
-    <color name="ink">#003A50</color>
+    <color name="accent">#FF8C2F</color>
+    <color name="ink">#1F1205</color>
     <color name="pane">#1C1C1C</color>
     <color name="bg">#202020</color>
     <color name="panel">#2B2B2B</color>
