@@ -2,7 +2,7 @@
 """Names of places from map apps, on a real Android with the real Vela Maps and the real Shizuku;
 and the other things the app does with Shizuku.
 
-  maps.py <this version> <Vela Maps> <Shizuku> <folder for the pictures>
+  maps.py <this version> <Vela Maps> <Shizuku> <folder for the pictures> <drives or places>
 
 Vela Maps changes often, and the way its drives are fetched (VelaTrips.java) rests on commands it
 has for its own developers. This drives a short way in it and looks whether the hub gets the name
@@ -10,7 +10,7 @@ of where it went. phone.py says how the hub and the phone are set up.
 """
 import json, re, sys, time
 
-APK, VELA, SHIZUKU, SHOTS = sys.argv[1:5]
+APK, VELA, SHIZUKU, SHOTS, PART = sys.argv[1:6]
 sys.argv = [sys.argv[0], APK, APK, APK, SHOTS]
 import phone
 from phone import APP, adb, hub, key, menu, screen, scroll_to, sh, shot, step, tap, there, wait, write
@@ -180,6 +180,9 @@ def recording():
             tap(n, 3)
             break
     tap(scroll_to("Allow everything with Shizuku"), 6)
+    asked = next((n for n in screen() if n.pkg != APP and phone.match(n, "Allow all the time")), None)
+    if asked:  # Shizuku's own question, the first time the app uses it
+        tap(asked, 8)
     now = powers()
     print(now)
     assert "BACKGROUND_LOCATION: granted=true" in now and "FINE_LOCATION: granted=true" in now and f",{APP}," in now, now
@@ -311,7 +314,7 @@ def vacation():
     print("the country it begins with:", here.text)
     tap(here, 3)
     shot("countries")
-    tap(scroll_to("Cancel") if there("Cancel") else wait("Cancel"), 2)
+    tap(wait("(?i)cancel"), 2)
     write([n for n in screen() if n.cls == "EditText"][0], "Monte%sCarlo")
     key("KEYCODE_BACK", 1)
     tap(scroll_to("Switch on"), 6)
@@ -418,6 +421,10 @@ def saves_power():
 
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
-for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed, which_place, vacation, copies, saves_power):
+PARTS = {  # two phones side by side: each takes a while
+    "drives": (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed),
+    "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, which_place, vacation),
+}
+for f in PARTS[PART]:
     step(f)
 phone.finish()

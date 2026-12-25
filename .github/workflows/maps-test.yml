@@ -16,8 +16,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   phone:
+    strategy:
+      fail-fast: false
+      matrix: { part: [drives, places] }
+    name: ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 60
     env:
       HUB_PASSWORD: phone-test-password
       API: "35"
@@ -60,7 +64,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
           sleep 10
-          python3 android/e2e/maps.py android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apks/vela.apk" "$RUNNER_TEMP/apks/shizuku.apk" "$RUNNER_TEMP/shots"
+          python3 android/e2e/maps.py android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apks/vela.apk" "$RUNNER_TEMP/apks/shizuku.apk" "$RUNNER_TEMP/shots" ${{ matrix.part }}
       - name: Pictures
         if: always()
         run: |
