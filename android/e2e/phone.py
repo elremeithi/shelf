@@ -183,13 +183,14 @@ def launch():
 
 
 def menu(entry):
-    for _ in range(3):  # after a step that failed, the app may be somewhere else
+    for _ in range(4):  # the app may be in the background, on a page of its own, or anywhere after a step that failed
         if there("Menu"):
             break
-        if there("Close the menu"):
-            key("KEYCODE_BACK")
-        else:
+        if not there("Close the menu"):
             launch()
+            if there("Menu"):
+                break
+        key("KEYCODE_BACK", 2)
     tap(wait("Menu", cls="ImageView"), 1.5)
     for _ in range(3):
         tap(scroll_to(entry), 3)
@@ -423,10 +424,6 @@ def add(what):
     tap(scroll_to("Add " + what, 14), 3)
     shot("add-" + what.lower().replace(" ", "-"))
     tap(wait("(?i)add to home screen|add automatically|add", 20, cls="Button"), 3)
-    for _ in range(4):
-        if there("Menu"):
-            return
-        key("KEYCODE_BACK", 1)
 
 
 def at_home(what):
