@@ -85,6 +85,12 @@ The battery beside the panic button, at the top of **Dashboard**, has three leve
 
 Never slowed: the panic button, unlocking the server, sign-in prompts, one-time codes, text copied on other devices, and what you start yourself, like **Sync now**. While a map app leads the way, a drive is recorded closely at every level, as the GPS is on anyway.
 
+### Privacy check
+
+Menu → **Privacy check** looks at every app of Google's on the phone: what it may do, who allowed it, when it last did it, and how much it sent in 7 days. RaidPilot's **Phone privacy** page then shows it next to a phone with Google's own Android and next to GrapheneOS.
+
+It needs Shizuku and a RaidPilot from the end of December 2026 or newer. It only reads. Facts about Google's apps go to your RaidPilot and nowhere else; names of accounts, Wi-Fi networks, profiles and other apps stay on the phone.
+
 ### Clipboard sync with RaidPilot
 
 The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then sign in with your hub user; this phone gets its own sign-in, listed under the hub's Settings).

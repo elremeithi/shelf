@@ -171,6 +171,9 @@ final class ClipClient {
         }
     }
 
+    /** Sends what the privacy check found, and gets the short version of the report. */
+    JSONObject privacy(JSONObject facts) throws IOException { return call("POST", "/api/phoneprivacy", facts.toString().getBytes(StandardCharsets.UTF_8), "application/json"); }
+
     /** What may be at a point: public names, the likeliest first ("names"), and whether the first is worth a question ("likely"). */
     JSONObject near(double lat, double lon, float acc, long from, long to) throws IOException {
         try {

@@ -141,6 +141,7 @@ final class Drawer extends FrameLayout {
         row(R.drawable.ic_place, "Timeline recording", null, () -> a.startActivity(new Intent(a, TimelineActivity.class)));
         row(R.drawable.ic_cast, "Play on a TV", null, () -> a.tv.pick());
         row(R.drawable.ic_key, "Unlock the server", null, () -> a.startActivity(new Intent(a, UnlockActivity.class)));
+        row(R.drawable.ic_eye, "Privacy check", null, () -> a.startActivity(new Intent(a, PrivacyActivity.class)));
         row(R.drawable.ic_widgets, "Widgets and shortcuts", null, () -> a.startActivity(new Intent(a, AddActivity.class)));
 
         boolean first = true;

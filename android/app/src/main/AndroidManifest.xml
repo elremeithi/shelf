@@ -183,6 +183,7 @@
         <activity android:name=".AwayActivity" android:label="Where are you?" android:parentActivityName=".TimelineActivity"
             android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".Away$Keep" android:exported="false" />
+        <activity android:name=".PrivacyActivity" android:label="Privacy check" android:parentActivityName=".BrowseActivity" />
         <service
             android:name=".TimelineService"
             android:exported="false"

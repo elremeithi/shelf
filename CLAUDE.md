@@ -8,7 +8,7 @@ progress bar for every task, the main task and each of its sub-tasks, for exampl
 ```
 Mail notices          [██████████░░░░░░░░░░]  50%
   Hub side            [████████████████████] 100%
-  S71 Mail side       [██████████░░░░░░░░░░]  50%
+  Phone app side      [██████████░░░░░░░░░░]  50%
 ```
 
 Use 20 blocks, round to the nearest step, and update the bars each time you report.

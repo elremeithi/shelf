@@ -2,7 +2,7 @@
 """Names of places from map apps, on a real Android with the real Vela Maps and the real Shizuku;
 and the other things the app does with Shizuku.
 
-  maps.py <this version> <Vela Maps> <Shizuku> <folder for the pictures> <drives or places>
+  maps.py <this version> <Vela Maps> <Shizuku> <folder for the pictures> <drives, places or privacy>
 
 Vela Maps changes often, and the way its drives are fetched (VelaTrips.java) rests on commands it
 has for its own developers. This drives a short way in it and looks whether the hub gets the name
@@ -93,7 +93,7 @@ def shizuku_runs():
 
 def vela_drives():
     """A short drive in Vela Maps, which it records"""
-    adb("install", "-g", VELA, timeout=240)
+    adb("install", "-g", VELA, t=240)
     print("Vela", sh("dumpsys package app.vela | grep -m1 versionName").strip())
     sh("am start -W -n $(cmd package resolve-activity --brief app.vela | tail -1)", timeout=90)
     time.sleep(12)
@@ -419,10 +419,51 @@ def saves_power():
     assert after and min(after.values()) <= 300, after
 
 
+def privacy_check():
+    """The app looks at what Google's apps may do here, and RaidPilot explains it"""
+    menu("Privacy check")
+    tap(wait("Allow Shizuku and check"), 3)
+    shot("asks-shizuku")
+    if there("Allow all the time"):
+        tap(wait("Allow all the time"), 2)
+    if there("Check this phone"):
+        tap(wait("Check this phone"), 1)
+    began = time.time()
+    wait("See the report", t=240)
+    print(f"the check took {time.time() - began:.0f} s")
+    shot("checked")
+    r = hub("GET", "/api/phoneprivacy", cookie=phone.web)[0]["report"]
+    print(json.dumps({k: v for k, v in r.items() if k not in ("rows", "traffic", "tips", "jobs")}))
+    for row in r["rows"]:
+        print(f"  {row['name']}: {row['level']} (stock {row['stock']['level']}), last {row['last']}, " + "; ".join(f"{a['app']}: {a['what']}" for a in row["apps"][:3]))
+    for j in r["jobs"]:
+        print("  job:", j["name"], "->", j["now"], "| stock:", j["stock"])
+    print("  tips:", r["tips"])
+    print("  traffic:", r["traffic"][:5])
+    level = {x["id"]: x["level"] for x in r["rows"]}
+    assert level["location"] == 4 and level["numbers"] == 4 and level["control"] == 4, level
+    assert r["apps"] > 25 and r["builtIn"] > 25 and r["rights"] > 50, (r["apps"], r["builtIn"], r["rights"])
+    assert not r["missing"], r["missing"]
+    assert r["sent"] > 0, r["traffic"]
+    assert next(j for j in r["jobs"] if j["name"] == "Keyboard")["google"]
+    # its switch at the phone shows up the next time
+    sh("pm revoke com.google.android.googlequicksearchbox android.permission.RECORD_AUDIO", check=False)
+    sh("settings put secure default_input_method com.example.none/.K", check=False)
+    tap(wait("Check again"), 1)
+    wait("See the report", t=240)
+    changes = hub("GET", "/api/phoneprivacy", cookie=phone.web)[0]["report"]["changes"]
+    print("changes:", changes)
+    assert changes, "taking a right away changed nothing"
+    tap(wait("See the report"), 8)
+    shot("report")
+    assert there("(?s).*What it can get.*") or there("(?s).*kinds of data that Google can get.*"), [x.text for x in screen()][:30]
+
+
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
 PARTS = {  # two phones side by side: each takes a while
     "drives": (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed),
+    "privacy": (installed, signed_in, shizuku_runs, privacy_check),
     "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, which_place, vacation),
 }
 for f in PARTS[PART]:
