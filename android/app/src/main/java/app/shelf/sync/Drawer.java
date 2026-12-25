@@ -10,6 +10,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -59,6 +60,8 @@ final class Drawer extends FrameLayout {
         if (open) return;
         open = true;
         editing = false;
+        // A page's keyboard would cover the last entries.
+        a.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(getWindowToken(), 0);
         fill();
         int w = Math.min(Ui.dp(a, 320), getRootView().getWidth() * 86 / 100);
         pane.setLayoutParams(new LayoutParams(w, -1));

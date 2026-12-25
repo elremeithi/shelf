@@ -259,7 +259,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
                 Insets i = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 int bottom = Math.max(i.bottom, w.getInsets(WindowInsets.Type.ime()).bottom);
                 if (fullscreen != null) content.setPadding(0, 0, 0, 0); else content.setPadding(i.left, i.top, i.right, bottom);
-                drawer.insets(i.left, i.top, i.bottom);
+                drawer.insets(i.left, i.top, bottom);
                 return WindowInsets.CONSUMED;
             });
         }
