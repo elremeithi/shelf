@@ -82,6 +82,7 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 - Share a place from any map app to RaidPilot and choose **Timeline: use this name for the place**. The hub then offers that name for the times you were there. A file of saved places (GPX, KML, GeoJSON, or Vela Maps' own) brings all its names at once. Google's short links don't say where they lead, so the app first asks whether it may ask Google.
 - With [Vela Maps](https://github.com/PimpinPumpkin/Vela) and Shizuku, the app also fetches where your drives went, and the way there if you like. Switch on **Save my trips** in Vela Maps first. It uses commands Vela Maps has for its own developers, which work only while its map is open, and leaves everything there as it was.
 - The app only sends names and points. It never gets to see where you've been.
+- Shizuku lists apps under **Authorized applications**. RaidPilot is there from version 2.3 on; earlier versions couldn't connect to it.
 
 **Widgets and shortcuts** (menu → **Widgets and shortcuts**, or hold an empty spot on the home screen → Widgets → RaidPilot):
 
@@ -106,7 +107,7 @@ For a release build, sign with your own key; it must stay the same for every upd
 SHELF_KEYSTORE=/path/release.jks SHELF_KEYSTORE_PASSWORD=... ./gradlew assembleRelease
 ```
 
-GitHub runs every test when `android/` changes (`.github/workflows/android-test.yml`), and also uses the app in an emulator against a real hub, starting with updates from the last 1.x and the published 2.x (`android/e2e/phone.py`). `android/e2e/maps.py` drives a short way in the real Vela Maps, and `android/e2e/tablet.py` opens Fastmail's sign-in page on a tablet. To run the unit tests yourself, start Shelf, set `SHELF_TEST_URL`, `SHELF_TEST_DATA` (the folder it serves), `SHELF_TEST_USER` and `SHELF_TEST_PASS`, and run `./gradlew testDebugUnitTest`.
+GitHub runs every test when `android/` changes (`.github/workflows/android-test.yml`), and also uses the app in an emulator against a real hub, starting with updates from the last 1.x and the published 2.x (`android/e2e/phone.py`). `android/e2e/maps.py` drives a short way in the real Vela Maps and tries what the app does with the real Shizuku, and `android/e2e/tablet.py` opens Fastmail's sign-in page on a tablet. To run the unit tests yourself, start Shelf, set `SHELF_TEST_URL`, `SHELF_TEST_DATA` (the folder it serves), `SHELF_TEST_USER` and `SHELF_TEST_PASS`, and run `./gradlew testDebugUnitTest`.
 
 ## Settings
 

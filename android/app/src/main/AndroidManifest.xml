@@ -21,6 +21,9 @@
          to read a copy needs "Display over other apps". Shizuku turns it on. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- Shizuku hands its connection only to apps that name this, and lists only those with the
+         meta-data below. Its library would add both, but here only its source is used. -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <!-- Timeline: where the phone goes, sent only to the user's own hub. Android's own
          LocationManager (GPS and network), not Google Play services. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -224,6 +227,7 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
         <!-- How Shizuku hands this app its connection. -->
+        <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true" />
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

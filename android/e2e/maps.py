@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Names of places from map apps, on a real Android with the real Vela Maps and the real Shizuku.
+"""Names of places from map apps, on a real Android with the real Vela Maps and the real Shizuku;
+and the other things the app does with Shizuku.
 
   maps.py <this version> <Vela Maps> <Shizuku> <folder for the pictures>
 
@@ -161,8 +162,46 @@ def brought_over():
     assert sum(days.values()) >= 2, days
 
 
+def recording():
+    """Recording the Timeline: one tap on "Allow everything with Shizuku" and it runs"""
+    menu("Timeline recording")
+    switch("Record my location")
+    for n in screen():
+        if re.fullmatch("Don.t allow", n.text):  # Android's own question: Shizuku answers it instead
+            tap(n, 3)
+            break
+    tap(scroll_to("Allow everything with Shizuku"), 6)
+    now = powers()
+    print(now)
+    assert "BACKGROUND_LOCATION: granted=true" in now and "FINE_LOCATION: granted=true" in now and f",{APP}," in now, now
+    assert is_on("Record my location")
+
+
+def copies():
+    """What's copied in another app goes to the other devices at once, with Shizuku"""
+    menu("Clipboard sync")
+    switch("Send what I copy right away")
+    time.sleep(3)
+    shot("copies-on")
+    assert is_on("Send what I copy right away")
+    text = "Copied on the phone 4712"
+    sh("am start -W -a android.settings.APP_SEARCH_SETTINGS", timeout=60)
+    time.sleep(4)
+    box = next((n for n in screen() if n.cls == "EditText"), None)
+    if not box:  # it shows the settings first
+        tap(wait("Search.*"), 3)
+    sh("input text 'Copied%son%sthe%sphone%s4712'")
+    time.sleep(2)
+    sh("input keycombination KEYCODE_CTRL_LEFT KEYCODE_A")
+    sh("input keycombination KEYCODE_CTRL_LEFT KEYCODE_C")
+    time.sleep(6)
+    shot("copied-elsewhere")
+    got = [i.get("text") for i in hub("GET", "/api/clip", cookie=phone.web)[0]["items"]]
+    assert text in got, got
+
+
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
-for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over):
+for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, copies):
     step(f)
 phone.finish()
