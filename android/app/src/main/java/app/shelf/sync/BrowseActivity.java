@@ -319,7 +319,11 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     }
 
     /** A shortcut to a section. The launcher asks before it adds one. */
-    void pin(String key) { Go.Target t = Go.find(this, key); if (t != null) Go.pin(this, t); }
+    boolean pin(String key) {
+        Go.Target t = Go.find(this, key);
+        if (t != null) Go.pin(this, t);
+        return t != null;
+    }
 
     /** The title, the buttons and the page or the problem, for the section that's showing. */
     private void update() {

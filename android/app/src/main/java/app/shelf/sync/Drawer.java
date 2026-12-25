@@ -259,7 +259,7 @@ final class Drawer extends FrameLayout {
         r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), here ? Ui.rounded(a, R.color.picked, 0, 6) : null, Ui.rounded(a, R.color.panel, 0, 6)));
         r.setSelected(here);
         if (tap != null) r.setOnClickListener(v -> { close(); tap.run(); });
-        if (tap != null && key != null && Go.find(a, key) != null) r.setOnLongClickListener(v -> { a.pin(key); return true; });
+        if (tap != null && key != null) r.setOnLongClickListener(v -> a.pin(key));
         list.addView(r, new LinearLayout.LayoutParams(-1, -2));
         return r;
     }
