@@ -10,7 +10,7 @@ jobs:
   probe:
     strategy:
       fail-fast: false
-      matrix: { api: ["34", "35", "36"] }
+      matrix: { api: ["37"] }
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -22,7 +22,7 @@ jobs:
           sm="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$sm/sdkmanager" --licenses >/dev/null || true
           "$sm/sdkmanager" --list 2>/dev/null | grep "system-images;android-3[4-9].*x86_64" | awk '{print $1}' | sort -u
-          img="$("$sm/sdkmanager" --list 2>/dev/null | grep -o "system-images;android-${{ matrix.api }};google_apis;x86_64" | sort | head -1)"
+          img="$("$sm/sdkmanager" --list 2>/dev/null | grep -o "system-images;android-${{ matrix.api }}[.0-9]*;google_apis_playstore;x86_64" | sort | head -1)"
           echo "image: $img"; [ -n "$img" ]
           "$sm/sdkmanager" emulator platform-tools "$img" >/dev/null
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
@@ -36,32 +36,15 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           mkdir -p "$RUNNER_TEMP/o"; cd "$RUNNER_TEMP/o"
           a() { f="$1"; shift; timeout 60 adb shell "$@" > "$f" 2>&1 || echo "exit $?" >> "$f"; }
-          a id id; a getprop getprop; a packages 'pm list packages -f -U -i'; a system 'pm list packages -s'
-          for p in com.google.android.gms com.android.vending com.google.android.googlequicksearchbox com.google.android.gsf com.google.android.inputmethod.latin; do
-            a "package.$p" "dumpsys package $p | cut -c1-400"
-            a "appops.$p" "cmd appops get $p"; a "ops.$p" "dumpsys appops --package $p"
+          a getprop getprop; a packages 'pm list packages -f -U -i'
+          for p in $(cut -d: -f2- packages | sed 's/ .*//; s/.*=//' | tr -d '\r' | grep -E '^com\.google\.|^com\.android\.(vending|chrome)$'); do
+            a "package.$p" "dumpsys package $p | sed -n '/^Packages:/,\$p'" < /dev/null
           done
-          a appops-help 'dumpsys appops -h'; a appops-cmd-help 'cmd appops help'
-          a history 'dumpsys appops --history --package com.google.android.gms --include-discrete 20'
-          a discrete 'dumpsys appops --op-data --package com.google.android.gms'
-          a netstats 'dumpsys netstats --uid'; a netstats-plain 'dumpsys netstats | head -400'
-          for s in secure global system; do a "settings-$s" "settings list $s"; done
-          a role 'dumpsys role'; a account 'dumpsys account'; a content 'dumpsys content | head -400'
-          a bmgr 'bmgr enabled; bmgr list transports; dumpsys backup | head -80'
-          a location 'dumpsys location | head -400'; a policy 'dumpsys device_policy | head -120'
-          a idle 'dumpsys deviceidle whitelist'; a autofill 'dumpsys autofill | head -60'; a credential 'dumpsys credential | head -60'
-          a sensors 'dumpsys sensorservice | head -300'; a voice 'dumpsys voiceinteraction | head -80'
-          a notif 'dumpsys notification --noredact | grep -i -A12 "listeners" | head -120'
-          a gps 'ls -l /vendor/etc/gnss /vendor/etc/gps* /etc/gps* /product/etc/gps*; cat /vendor/etc/gps_debug.conf /etc/gps_debug.conf /vendor/etc/gnss/gps.conf'
-          a connectivity 'dumpsys connectivity | head -150'; a netstack 'dumpsys network_stack | head -80'; a timedetect 'dumpsys network_time_update_service; dumpsys time_detector | head -60'
-          a rkp 'dumpsys android.security.remoteprovisioning; getprop | grep -i rkp; cmd remote_provisioning list'
-          a permissions 'dumpsys package permission android.permission.INTERNET | head -40; pm list permission-groups'
-          a jobs 'dumpsys jobscheduler | grep -c "com.google.android.gms"'
-          a usage 'dumpsys usagestats | head -5'; a health 'cmd health_connect help; dumpsys healthconnect | head -20'; a cb 'dumpsys clipboard | head -40'
-          a safety 'cmd package list features | head -80'
-          a netstats-full 'dumpsys netstats --full --uid | head -c 60000'; a discrete0 'dumpsys appops --history --include-discrete 0 --package com.google.android.gms | head -c 60000'
-          a pkgs 'time dumpsys package packages | grep -E "^  Package .|c2dm.permission.RECEIVE: granted=true|permission.AD_ID: granted=true" | head -60'
-          a one 'time dumpsys package com.google.android.gms | sed -n "/^Packages:/,\$p" | head -c 30000'; a ops-all 'time dumpsys appops | head -c 90000'; a users 'pm list users'
+          a ops 'dumpsys appops'; a netstats-full 'dumpsys netstats --full --uid'; a users 'pm list users'; a userlist 'cmd user list -v'
+          for s in secure global; do a "settings-$s" "settings list $s"; done
+          a role 'dumpsys role'; a location 'dumpsys location | head -n 600'; a bmgr 'bmgr enabled; bmgr list transports'
+          a accounts "dumpsys account | grep -c 'Account {name=.*type=com.google}'"; a timedetect 'dumpsys network_time_update_service'
+          a idle 'dumpsys deviceidle whitelist'; a pkgs "time dumpsys package packages | grep -E '^  Package |c2dm.permission.RECEIVE: granted=true|permission.AD_ID: granted=true'"
           ls -l
       - name: Its answers
         if: always()
