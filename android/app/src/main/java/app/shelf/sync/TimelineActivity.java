@@ -27,7 +27,7 @@ import rikka.shizuku.Shizuku;
  * background, without the trip through Settings.
  */
 public class TimelineActivity extends Activity {
-    static final int REQ_FG = 21, REQ_BG = 22, SHIZUKU_REQ = 7102;
+    static final int REQ_FG = 21, REQ_BG = 22, SHIZUKU_REQ = 7102, VELA_REQ = 7103;
 
     private LinearLayout page;
     private TextView status;
@@ -40,6 +40,7 @@ public class TimelineActivity extends Activity {
     };
 
     private final Shizuku.OnRequestPermissionResultListener shizukuResult = (code, result) -> {
+        if (code == VELA_REQ) { runOnUiThread(this::draw); return; }
         if (code != SHIZUKU_REQ) return;
         if (result == PackageManager.PERMISSION_GRANTED) Ui.IO.execute(this::grantWithShizuku);
         else runOnUiThread(() -> Toast.makeText(this, "Shizuku didn't allow it; use the buttons below instead", Toast.LENGTH_LONG).show());
@@ -109,7 +110,12 @@ public class TimelineActivity extends Activity {
 
     // ---------- Shizuku ----------
 
-    private void shizukuTap() {
+    private void shizukuTap() { askShizuku(SHIZUKU_REQ); }
+
+    /** Shizuku for Vela's drives alone: unlike the above, it changes none of this app's own permissions. */
+    private void shizukuForVela() { if (!ClipWatch.shizukuAllowed()) askShizuku(VELA_REQ); }
+
+    private void askShizuku(int why) {
         if (!ClipWatch.shizukuRunning()) {
             Toast.makeText(this, "Start Shizuku first, then tap this again", Toast.LENGTH_LONG).show();
             Intent i = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
@@ -117,7 +123,7 @@ public class TimelineActivity extends Activity {
             return;
         }
         if (!ClipWatch.shizukuAllowed()) {
-            Shizuku.requestPermission(SHIZUKU_REQ); // the answer comes to shizukuResult
+            Shizuku.requestPermission(why); // the answer comes to shizukuResult
             return;
         }
         Ui.IO.execute(this::grantWithShizuku);
@@ -193,6 +199,7 @@ public class TimelineActivity extends Activity {
             draw();
         });
         row.addView(sw);
+        txt.setOnClickListener(v -> sw.toggle()); // a tap on its words turns it too
         row.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
         Ui.add(page, row, 12);
 
@@ -251,12 +258,12 @@ public class TimelineActivity extends Activity {
         Ui.add(page, Ui.text(this, "Share a place from Vela Maps, Google Maps, Organic Maps or another map app to RaidPilot and choose Timeline: the hub then offers its name for your stays there. A file of saved places works too: export it in the map app and share it the same way.", 14, R.color.dim, false), 4);
         if (!VelaTrips.installed(this)) return;
         toggle("Vela Maps: where my drives went", "When a drive ends in Vela, the name of where it went goes to your hub. Needs Shizuku, and \"Save my trips\" turned on in Vela's settings.", "velaTrips", VelaTrips.on(this), on -> {
-            if (on && !ClipWatch.shizukuAllowed()) shizukuTap();
+            if (on) shizukuForVela();
             draw();
         });
         if (!VelaTrips.on(this)) return;
         toggle("Also the way there", "Adds each drive's points to your timeline, for when this app wasn't recording.", "velaRoute", VelaTrips.route(this), on -> { });
-        if (!ClipWatch.shizukuAllowed()) step("Allow Shizuku", "Vela keeps its drives to itself. Shizuku lets this app ask for them.", v -> shizukuTap());
+        if (!ClipWatch.shizukuAllowed()) step("Allow Shizuku", "Vela keeps its drives to itself. Shizuku lets this app ask for them.", v -> shizukuForVela());
         else if (!ClipActivity.listenerAllowed(this)) step("Notice when a drive ends", "Vela's notification goes away then, so this needs notification access. The same access sends one-time codes to your PC, if that's on under Clipboard sync.", v -> Ui.IO.execute(() -> {
             try { ClipWatch.shell("cmd", "notification", "allow_listener", getPackageName() + "/" + CodeListener.class.getName()); } catch (Exception e) { Log.w(TimelineService.TAG, "listener: " + e); }
             runOnUiThread(() -> {
@@ -270,7 +277,7 @@ public class TimelineActivity extends Activity {
     }
 
     private void velaNow() {
-        if (!ClipWatch.shizukuAllowed()) { shizukuTap(); draw(); return; }
+        if (!ClipWatch.shizukuAllowed()) { shizukuForVela(); draw(); return; }
         android.content.Context c = getApplicationContext();
         Ui.IO.execute(() -> {
             String said;
@@ -303,6 +310,7 @@ public class TimelineActivity extends Activity {
             then.accept(on);
         });
         row.addView(sw);
+        txt.setOnClickListener(v -> sw.toggle()); // a tap on its words turns it too
         row.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
         Ui.add(page, row, 8);
     }

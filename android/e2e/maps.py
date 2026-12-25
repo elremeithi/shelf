@@ -130,15 +130,22 @@ def is_on(what):
     return next(n for n in screen() if n.cls == "Switch" and n.desc == what).checked
 
 
+def powers():
+    """What Android lets the app do beyond its own screen: location all the time, no battery limits"""
+    return sh(f"dumpsys package {APP} | grep 'ACCESS_.*LOCATION: granted'; dumpsys deviceidle whitelist | grep {APP}; cmd appops get {APP} RUN_ANY_IN_BACKGROUND", check=False)
+
+
 def brought_over():
     """The app fetches the drive through Shizuku and the hub knows its name"""
     was = suggestions()
+    before = powers()
     menu("Timeline recording")
     switch("Vela Maps: where my drives went")
     shot("asks-for-shizuku")
     if there("Allow all the time"):
         tap(wait("Allow all the time"), 4)
     assert is_on("Vela Maps: where my drives went")
+    assert powers() == before, f"Shizuku for Vela's drives changed what the app may do: {before} -> {powers()}"
     switch("Also the way there")
     tap(scroll_to("Look for drives now"), 9)
     shot("brought-over-first")
