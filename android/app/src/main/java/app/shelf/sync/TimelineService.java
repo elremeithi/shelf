@@ -64,6 +64,7 @@ public class TimelineService extends Service implements LocationListener {
     private int asked;
     private long viaAt, askAt, followedAt;   // when that was last known, when to ask next, the last position of a drive it follows
     private long lastMoveAt, nextUpload, backoff = 60_000;
+    private PlaceAsk.Stay stay;              // where the phone is staying, to ask which place that is
     private ConnectivityManager.NetworkCallback netCb;
 
     // ---------- settings ----------
@@ -164,7 +165,7 @@ public class TimelineService extends Service implements LocationListener {
     public void onDestroy() {
         running = false;
         main.removeCallbacks(tick);
-        if (lm != null) { lm.removeUpdates(this); lm.removeUpdates(others); }
+        if (lm != null) { lm.removeUpdates(this); lm.removeUpdates(others); lm.removeUpdates(look); }
         if (netCb != null) {
             try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCb); } catch (Exception ignored) { }
         }
@@ -179,6 +180,7 @@ public class TimelineService extends Service implements LocationListener {
             if (!running) return;
             if (moving && SystemClock.elapsedRealtime() - lastMoveAt > STILL_AFTER) setMoving(false);
             if (SystemClock.elapsedRealtime() >= nextUpload) upload();
+            askPlace();
             main.postDelayed(this, 60_000);
         }
     };
@@ -233,6 +235,56 @@ public class TimelineService extends Service implements LocationListener {
         }
     }
 
+    // ---------- which place is this? ----------
+
+    /** Once a minute: when the phone has been at one spot for a while, look exactly where, then ask (PlaceAsk). */
+    private void askPlace() {
+        PlaceAsk.Stay s = stay;
+        long now = System.currentTimeMillis(), after = PlaceAsk.after(this);
+        if (s == null || s.done || now < s.next || now - s.from < after || !PlaceAsk.on(this)) return;
+        if (PlaceAsk.night(now, java.util.TimeZone.getDefault()) || !PlaceAsk.allowed(this) || PlaceAsk.quiet(this, s.lat, s.lon, now)) { s.done = true; return; }
+        if (s.looks == 0 || s.to - s.from < after / 2) { // no word yet that the phone is still here
+            if (s.looks++ >= 3) { s.done = true; return; }
+            s.next = now + (s.looks == 1 ? 50_000 : 5 * 60_000);
+            lookOnce();
+            return;
+        }
+        if (s.tries++ >= 4) { s.done = true; return; }
+        s.next = now + s.tries * 5 * 60_000L;
+        Context c = getApplicationContext();
+        Ui.IO.execute(() -> {
+            try {
+                boolean done = PlaceAsk.ask(c, s, now);
+                main.post(() -> s.done = done);
+            } catch (Exception e) { // tried again in a few minutes
+                Log.i(TAG, "which place: " + e.getMessage());
+            }
+        });
+    }
+
+    private final LocationListener look = new LocationListener() {
+        @Override public void onLocationChanged(Location l) { TimelineService.this.onLocationChanged(l); }
+        @Override public void onProviderEnabled(String p) { }
+        @Override public void onProviderDisabled(String p) { }
+        @Override public void onStatusChanged(String p, int s, Bundle b) { }
+    };
+
+    /** The exact position for up to 45 seconds: while the phone lies still, hardly any arrives by itself. */
+    private void lookOnce() {
+        try {
+            for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER})
+                if (lm.getAllProviders().contains(p) && lm.isProviderEnabled(p) && (fine(this) || p.equals(LocationManager.NETWORK_PROVIDER)))
+                    lm.requestLocationUpdates(p, 5_000, 0, look, Looper.getMainLooper());
+        } catch (SecurityException ignored) { }
+        main.postDelayed(() -> lm.removeUpdates(look), 45_000);
+    }
+
+    private void stayed(Location l, float acc, float speed) {
+        if (!Float.isNaN(speed) && speed >= DRIVING && acc <= 50) stay = null; // on the way
+        else if (stay == null) { if (acc <= 200) stay = new PlaceAsk.Stay(l.getTime(), l.getLatitude(), l.getLongitude(), acc); }
+        else if (!stay.take(l.getTime(), l.getLatitude(), l.getLongitude(), acc)) stay = new PlaceAsk.Stay(l.getTime(), l.getLatitude(), l.getLongitude(), acc);
+    }
+
     static boolean turned(Location a, Location b) {
         if (!a.hasBearing() || !b.hasBearing()) return false;
         float d = Math.abs(a.getBearing() - b.getBearing()) % 360;
@@ -280,6 +332,7 @@ public class TimelineService extends Service implements LocationListener {
             }
         }
         last = l;
+        stayed(l, acc, speed);
         TimelineStore.add(this, TimelineStore.line(t, l.getLatitude(), l.getLongitude(), acc, speed,
                 l.hasAltitude() ? l.getAltitude() : Double.NaN, battery(), leads(), false));
         sp(this).edit().putLong("lastPoint", t).apply();
@@ -329,6 +382,7 @@ public class TimelineService extends Service implements LocationListener {
                     TimelineStore.drop(c, batch.size());
                     sp(c).edit().putLong("lastUpload", System.currentTimeMillis()).remove("lastError").apply();
                 }
+                if (PlaceAsk.waiting(c) > 0) PlaceAsk.sendNow(c); // answers given without a connection
             } catch (ClipClient.SignedOut e) {
                 err = "This phone was signed out of the hub";
             } catch (Exception e) {

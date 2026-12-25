@@ -239,6 +239,7 @@ public class TimelineActivity extends Activity {
 
         Ui.add(page, Ui.text(this, "Points wait on this phone while it's offline and go to the hub when it's back. On the hub's Timeline page you can name places, open them in your map app, and delete a day or everything.", 13, R.color.dim, false), 12);
 
+        places();
         maps();
 
         if (TimelineStore.size(this) > 0) {
@@ -249,6 +250,26 @@ public class TimelineActivity extends Activity {
                     .setNegativeButton("Cancel", null).show());
             Ui.add(page, del, 16);
         }
+    }
+
+    // ---------- which place is this? ----------
+
+    private void places() {
+        Ui.add(page, Ui.text(this, "Which place I'm at", 18, R.color.text, true), 26);
+        toggle("Ask me", "After ten minutes somewhere, a notification asks about the likeliest place: \"Are you at The Bean?\" Without an answer, your hub picks a name by itself. Recording has to be on.", "askPlace", PlaceAsk.on(this), on -> {
+            if (!on) PlaceAsk.clear(this);
+            draw();
+        });
+        if (!PlaceAsk.on(this)) return;
+        if (!PlaceAsk.allowed(this)) step("Allow notifications", "The question comes as a notification, and they're off for it.", v ->
+                startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
+        if (TimelineService.sp(this).getBoolean("askOldHub", false))
+            Ui.add(page, Ui.text(this, "RaidPilot on the server needs an update for this.", 14, R.color.danger, false), 4);
+        Ui.add(page, Ui.text(this, "Pick the countries you go to on the hub's Timeline page, under Settings: the names come from there. It doesn't ask between midnight and 7, or again where you have answered.", 13, R.color.dim, false), 4);
+        if (PlaceAsk.spots(this) == 0) return;
+        Button again = Ui.button(this, "Ask everywhere again", false);
+        again.setOnClickListener(v -> { PlaceAsk.forget(this); draw(); });
+        Ui.add(page, again, 10);
     }
 
     // ---------- map apps ----------

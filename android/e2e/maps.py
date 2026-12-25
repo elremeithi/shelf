@@ -219,6 +219,75 @@ def followed():
     assert any(t.get("via") == "Vela Maps" and t["mode"] == "driving" and t["end"] >= mine[-1]["t"] for t in day["trips"]), day["trips"]
 
 
+def day_now():
+    t = int(sh("date +%s"))
+    return hub("GET", "/api/timeline/day?tz=UTC&date=" + time.strftime("%Y-%m-%d", time.gmtime(t)), cookie=phone.web)[0]["stays"]
+
+
+def stay_at(lat, lon):
+    """Stands at a spot until the app asks about it"""
+    end = time.time() + 12 * 60
+    while time.time() < end:
+        adb("emu", "geo", "fix", f"{lon:.6f}", f"{lat:.6f}", "20", "8", "0")
+        time.sleep(5)
+        m = re.search(r"Are you at (.*)\?", sh("dumpsys notification --noredact | grep 'android.title=.*Are you at'", check=False))
+        if m:
+            shot("asks")
+            sh("cmd statusbar expand-notifications")
+            time.sleep(3)
+            shot("question")
+            print("asks:", m.group(1), "|", sh("dumpsys notification --noredact | grep 'android.text=.*Without an answer'", check=False).strip()[:300])
+            return m.group(1)
+    print(sh(f"cat /data/data/{APP}/shared_prefs/timeline.xml; tail -5 /data/data/{APP}/files/timeline-queue.jsonl; logcat -d -s ShelfTimeline | tail -20", check=False)[-3000:])
+    raise RuntimeError("it didn't ask")
+
+
+def which_place():
+    """After a while at one spot, a notification asks which place it is, and the answers reach the hub"""
+    hub("PUT", "/api/timeline/names/countries", {"countries": ["MC"]}, phone.web)
+    for _ in range(40):
+        if hub("GET", "/api/timeline/names?lat=43.7311&lon=7.4197", cookie=phone.web)[0]["names"]:
+            break
+        time.sleep(3)
+    hub("PUT", "/api/timeline/settings", {"stayMinutes": 3}, phone.web)
+    # noon where the phone is, as it doesn't ask at night; and five minutes instead of ten
+    ahead = 12 - int(sh("date -u +%H"))
+    sh(f"cmd alarm set-timezone Etc/GMT{-ahead:+d}")
+    print("the phone's clock:", sh("date"))
+    sh("am force-stop " + APP)
+    file = f"/data/data/{APP}/shared_prefs/timeline.xml"
+    d = f"/data/data/{APP}"
+    sh(f"sed -i 's#</map>#<int name=\"askAfter\" value=\"5\" /></map>#' {file}; chown $(stat -c %u:%g {d}) {file}; chmod 660 {file}; restorecon {file}")
+    assert "askAfter" in sh("cat " + file)
+    adb("emu", "geo", "fix", "7.419700", "43.731100", "20", "8", "0")
+    phone.launch()
+    menu("Timeline recording")
+    scroll_to("Ask me")
+    shot("ask-switch")
+    assert is_on("Ask me"), "it isn't on by itself"
+    key("KEYCODE_HOME")
+    first = stay_at(43.7311, 7.4197)
+    tap(wait("Yes", ours=False), 6)
+    sh("cmd statusbar collapse")
+    second = stay_at(43.7384, 7.4246)
+    tap(wait("Somewhere else", ours=False), 4)
+    shot("somewhere-else")
+    write([n for n in screen() if n.cls == "EditText"][0] if any(n.cls == "EditText" for n in screen()) else scroll_to("Dad's office"), "My%scorner")
+    key("KEYCODE_BACK", 1)
+    tap(scroll_to("Save"), 6)
+    menu_was = sh(f"cat {file}")
+    assert "askAnswers" not in menu_was or "[]" in re.search(r'askAnswers">([^<]*)', menu_was).group(1), menu_was
+    menu("Timeline recording")
+    tap(scroll_to("Send now"), 8)
+    stays = day_now()
+    print("stays:", json.dumps(stays)[:2500])
+    names = {s["named"]["name"]: s["named"].get("auto", False) for s in stays if s.get("named")}
+    assert names.get(first) is False, (first, names)
+    assert names.get("My corner") is False, (second, names)
+    shot("asked-everywhere")
+    scroll_to("Ask everywhere again")
+
+
 def copies():
     """What's copied in another app goes to the other devices at once, with Shizuku"""
     menu("Clipboard sync")
@@ -244,6 +313,6 @@ def copies():
 
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
-for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed, copies):
+for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed, which_place, copies):
     step(f)
 phone.finish()

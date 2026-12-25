@@ -32,6 +32,12 @@ final class ClipClient {
     /** The hub no longer knows this phone's sign-in (signed out under the hub's Settings). */
     static final class SignedOut extends IOException { SignedOut() { super("This phone was signed out of the hub"); } }
 
+    /** The hub answered, and said no. */
+    static final class Refused extends IOException {
+        final int status;
+        Refused(int status, String m) { super(m); this.status = status; }
+    }
+
     // ---------- settings ----------
 
     static SharedPreferences sp(Context c) { return c.getSharedPreferences("clip", Context.MODE_PRIVATE); }
@@ -165,6 +171,19 @@ final class ClipClient {
         }
     }
 
+    /** What may be at a point: public names, the likeliest first ("names"), and whether the first is worth a question ("likely"). */
+    JSONObject near(double lat, double lon, float acc, long from, long to) throws IOException {
+        try {
+            JSONObject in = new JSONObject().put("lat", lat).put("lon", lon).put("acc", Math.round(acc)).put("from", from).put("to", to).put("tz", java.util.TimeZone.getDefault().getID());
+            return call("POST", "/api/timeline/near", in.toString().getBytes(StandardCharsets.UTF_8), "application/json");
+        } catch (org.json.JSONException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /** Which place a stay was at, as you said (PlaceAsk). */
+    void placeAnswer(JSONObject a) throws IOException { call("POST", "/api/timeline/answers", a.toString().getBytes(StandardCharsets.UTF_8), "application/json"); }
+
     // ---------- sharing into the hub's apps ----------
 
     /** Which share choices the hub offers: {"shelf": bool, "flowchat": bool}. */
@@ -239,7 +258,7 @@ final class ClipClient {
             int st = con.getResponseCode();
             if (st == 401) throw new SignedOut();
             JSONObject out = json(con, st);
-            if (st != 200) throw new IOException(out.optString("error", "The hub answered HTTP " + st));
+            if (st != 200) throw new Refused(st, out.optString("error", "The hub answered HTTP " + st));
             return out;
         } finally {
             con.disconnect();

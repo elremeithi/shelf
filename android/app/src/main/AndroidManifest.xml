@@ -177,6 +177,9 @@
         <!-- Timeline recording. -->
         <activity android:name=".TimelineActivity" android:label="Timeline"
             android:parentActivityName=".BrowseActivity" />
+        <activity android:name=".PlaceActivity" android:label="Where are you?" android:launchMode="singleTop"
+            android:excludeFromRecents="true" android:taskAffinity="app.shelf.sync.place" android:windowSoftInputMode="adjustResize" />
+        <receiver android:name=".PlaceAsk$Tapped" android:exported="false" />
         <service
             android:name=".TimelineService"
             android:exported="false"

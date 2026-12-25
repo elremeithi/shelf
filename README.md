@@ -90,6 +90,13 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 - The app only sends names and points. It never gets to see where you've been.
 - Shizuku lists apps under **Authorized applications**. RaidPilot is there from version 2.3 on; earlier versions couldn't connect to it.
 
+**Which place I'm at** (menu → **Timeline recording** → **Ask me**, on unless you turn it off):
+
+- After about ten minutes at one spot, a notification asks about the likeliest shop, office or landmark there: **Are you at The Bean?** It pops up without a sound. **Yes** confirms it; **Somewhere else** lists the other places there, takes a name of your own, or says it's not a place; **Don't ask here** is for good.
+- Without an answer, or when you clear it, nothing is sent and the hub picks the likeliest name by itself.
+- It doesn't ask between midnight and 7, again where you answered in the last 30 days, or where you cleared the question twice. **Ask everywhere again** forgets that list, which is on the phone alone.
+- The names come from the lists on your hub: pick the countries you go to on its Timeline page, under **Settings**. The hub needs RaidPilot from December 25, 2026 or later. It gives the phone public names only, so the phone can ask once at a place you've saved there.
+
 **Widgets and shortcuts** (menu → **Widgets and shortcuts**, or hold an empty spot on the home screen → Widgets → RaidPilot):
 
 - **Hub apps**: the hub's apps, each with its icon. Hold the widget to choose which it shows; hub pages and the phone's own functions can be in it too.
