@@ -97,6 +97,14 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 - It doesn't ask between midnight and 7, again where you answered in the last 30 days, or where you cleared the question twice. **Ask everywhere again** forgets that list, which is on the phone alone.
 - The names come from the lists on your hub: pick the countries you go to on its Timeline page, under **Settings**. The hub needs RaidPilot from December 25, 2026 or later. It gives the phone public names only, so the phone can ask once at a place you've saved there.
 
+**Vacation mode** (menu → **Timeline recording** → **I'm on vacation**):
+
+- It asks one thing, **Where are you?**: a country, and a town if you like. After that no place is asked about, and the hub gives every stay the likeliest name by itself. It fetches that country's place names if it doesn't have them.
+- It can also be switched on the hub's Timeline page, under **Settings**. The phone hears of it when it next sends its points.
+- In another country the days change to it by themselves, once the phone has been on a mobile network there for half an hour. That needs no permission, and nobody is asked where you are.
+- Back in your own country it goes off by itself, and a notification says so, with **Keep it on**. On a vacation at home, switch it off yourself.
+- Without a connection it works at once, and the hub hears of it later. The hub needs RaidPilot from December 25, 2026 or later.
+
 **Widgets and shortcuts** (menu → **Widgets and shortcuts**, or hold an empty spot on the home screen → Widgets → RaidPilot):
 
 - **Hub apps**: the hub's apps, each with its icon. Hold the widget to choose which it shows; hub pages and the phone's own functions can be in it too.

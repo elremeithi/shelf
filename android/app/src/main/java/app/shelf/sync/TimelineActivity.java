@@ -239,6 +239,7 @@ public class TimelineActivity extends Activity {
 
         Ui.add(page, Ui.text(this, "Points wait on this phone while it's offline and go to the hub when it's back. On the hub's Timeline page you can name places, open them in your map app, and delete a day or everything.", 13, R.color.dim, false), 12);
 
+        vacation();
         places();
         maps();
 
@@ -252,11 +253,46 @@ public class TimelineActivity extends Activity {
         }
     }
 
+    // ---------- vacation mode ----------
+
+    private void vacation() {
+        boolean on = Away.on(this);
+        Ui.add(page, Ui.text(this, "Vacation mode", 18, R.color.text, true), 26);
+        LinearLayout row = Ui.row(this), txt = Ui.column(this);
+        txt.addView(Ui.text(this, "I'm on vacation", 16, R.color.text, false));
+        txt.addView(Ui.text(this, "One question, \"Where are you?\", and then none: no \"Are you at...?\", and your hub names places by itself. Back in your own country it goes off by itself.", 13, R.color.dim, false));
+        row.addView(txt, Ui.weight(this, 0));
+        Switch sw = new Switch(this);
+        sw.setChecked(on);
+        sw.setContentDescription("I'm on vacation");
+        sw.setOnCheckedChangeListener((v, is) -> {
+            if (is) { startActivity(new Intent(this, AwayActivity.class)); return; } // on once that's answered
+            Away.set(this, false, "", "", System.currentTimeMillis());
+            Away.send(this);
+            draw();
+        });
+        row.addView(sw);
+        txt.setOnClickListener(v -> sw.toggle());
+        row.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        Ui.add(page, row, 4);
+        if (TimelineService.sp(this).getBoolean("awayOldHub", false))
+            Ui.add(page, Ui.text(this, "RaidPilot on the server needs an update for the names. This phone doesn't ask, either way.", 14, R.color.danger, false), 4);
+        if (!on) return;
+        LinearLayout card = Ui.card(this);
+        String where = Away.where(this);
+        card.addView(Ui.text(this, where.isEmpty() ? "Switched on from your hub's page" : where, 16, R.color.text, true));
+        Ui.add(card, Ui.text(this, "In another country this changes by itself.", 13, R.color.dim, false), 4);
+        Button change = Ui.button(this, "I'm somewhere else", false);
+        change.setOnClickListener(v -> startActivity(new Intent(this, AwayActivity.class)));
+        Ui.add(card, change, 10);
+        Ui.add(page, card, 6);
+    }
+
     // ---------- which place is this? ----------
 
     private void places() {
         Ui.add(page, Ui.text(this, "Which place I'm at", 18, R.color.text, true), 26);
-        toggle("Ask me", "After ten minutes somewhere, a notification asks about the likeliest place: \"Are you at The Bean?\" Without an answer, your hub picks a name by itself. Recording has to be on.", "askPlace", PlaceAsk.on(this), on -> {
+        toggle("Ask me", "After ten minutes somewhere, a notification asks about the likeliest place: \"Are you at The Bean?\" Without an answer, your hub picks a name by itself. Recording has to be on, and vacation mode off.", "askPlace", PlaceAsk.on(this), on -> {
             if (!on) PlaceAsk.clear(this);
             draw();
         });

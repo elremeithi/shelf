@@ -180,6 +180,9 @@
         <activity android:name=".PlaceActivity" android:label="Where are you?" android:launchMode="singleTop"
             android:excludeFromRecents="true" android:taskAffinity="app.shelf.sync.place" android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".PlaceAsk$Tapped" android:exported="false" />
+        <activity android:name=".AwayActivity" android:label="Where are you?" android:parentActivityName=".TimelineActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <receiver android:name=".Away$Keep" android:exported="false" />
         <service
             android:name=".TimelineService"
             android:exported="false"

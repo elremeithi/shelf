@@ -224,6 +224,15 @@ def day_now():
     return hub("GET", "/api/timeline/day?tz=UTC&date=" + time.strftime("%Y-%m-%d", time.gmtime(t)), cookie=phone.web)[0]["stays"]
 
 
+def arrive(lat, lon):
+    """Stands at another spot, and the app begins anew there: lying still, it would notice the jump only minutes later"""
+    sh("am force-stop " + APP)
+    adb("emu", "geo", "fix", f"{lon:.6f}", f"{lat:.6f}", "20", "8", "0")
+    phone.launch()
+    time.sleep(5)
+    key("KEYCODE_HOME")
+
+
 def stay_at(lat, lon):
     """Stands at a spot until the app asks about it"""
     end = time.time() + 12 * 60
@@ -269,6 +278,7 @@ def which_place():
     first = stay_at(43.7311, 7.4197)
     tap(wait("Yes", ours=False), 6)
     sh("cmd statusbar collapse")
+    arrive(43.7384, 7.4246)
     second = stay_at(43.7384, 7.4246)
     tap(wait("Somewhere else", ours=False), 4)
     shot("somewhere-else")
@@ -286,6 +296,47 @@ def which_place():
     assert names.get("My corner") is False, (second, names)
     shot("asked-everywhere")
     scroll_to("Ask everywhere again")
+
+
+def vacation():
+    """Vacation mode asks where you are, once, and then about no place; the hub names it by itself"""
+    away = lambda: hub("GET", "/api/timeline", cookie=phone.web)[0]["away"]
+    menu("Timeline recording")
+    scroll_to("I'm on vacation")
+    shot("vacation-off")
+    assert not is_on("I'm on vacation") and not away()["on"]
+    tap(next(n for n in screen() if n.cls == "Switch" and n.desc == "I'm on vacation"), 3)
+    shot("where-are-you")
+    here = next(n for n in screen() if n.cls == "Button" and n.text not in ("Switch on",))
+    print("the country it begins with:", here.text)
+    tap(here, 3)
+    shot("countries")
+    tap(scroll_to("Cancel") if there("Cancel") else wait("Cancel"), 2)
+    write([n for n in screen() if n.cls == "EditText"][0], "Monte%sCarlo")
+    key("KEYCODE_BACK", 1)
+    tap(scroll_to("Switch on"), 6)
+    now = away()
+    print("the hub:", json.dumps(now))
+    assert now["on"] and now["place"] == "Monte Carlo", now
+    assert is_on("I'm on vacation")
+    shot("vacation-on")
+    spot, end = (43.7402, 7.4266), time.time() + 9 * 60  # it would ask after five minutes
+    arrive(*spot)
+    while time.time() < end:
+        adb("emu", "geo", "fix", f"{spot[1]:.6f}", f"{spot[0]:.6f}", "20", "8", "0")
+        time.sleep(8)
+        assert "Are you at" not in sh("dumpsys notification --noredact | grep 'android.title='", check=False), "it asked"
+    menu("Timeline recording")
+    tap(scroll_to("Send now"), 8)
+    last = day_now()[-1]
+    print("the stay:", json.dumps(last)[:900])
+    assert abs(last["lat"] - spot[0]) < .002 and (last.get("named") or {}).get("auto"), last
+    # off on the page: the phone hears of it with its next points
+    hub("POST", "/api/timeline/away", {"on": False}, phone.web)
+    arrive(43.7450, 7.4300)
+    menu("Timeline recording")
+    tap(scroll_to("Send now"), 8)
+    assert not is_on("I'm on vacation"), "the phone didn't hear that it's off"
 
 
 def copies():
@@ -313,6 +364,6 @@ def copies():
 
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
-for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed, which_place, copies):
+for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed, which_place, vacation, copies):
     step(f)
 phone.finish()

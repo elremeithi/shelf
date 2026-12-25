@@ -184,6 +184,9 @@ final class ClipClient {
     /** Which place a stay was at, as you said (PlaceAsk). */
     void placeAnswer(JSONObject a) throws IOException { call("POST", "/api/timeline/answers", a.toString().getBytes(StandardCharsets.UTF_8), "application/json"); }
 
+    /** Vacation mode, switched on this phone (Away). */
+    void away(JSONObject a) throws IOException { call("POST", "/api/timeline/away", a.toString().getBytes(StandardCharsets.UTF_8), "application/json"); }
+
     // ---------- sharing into the hub's apps ----------
 
     /** Which share choices the hub offers: {"shelf": bool, "flowchat": bool}. */

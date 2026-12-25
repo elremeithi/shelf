@@ -42,8 +42,9 @@ jobs:
           cd android
           for t in 1 2 3; do
             ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/unit.txt" && exit 0
-            grep -q "Failed to fetch maven artifact" "$RUNNER_TEMP/unit.txt" || exit 1 # a real failure isn't tried again
-            export ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2 # Google's copy of it
+            grep -qE "Failed to fetch maven artifact|Too Many Requests|status code 429" "$RUNNER_TEMP/unit.txt" || exit 1 # a real failure isn't tried again
+            export MAVEN_COPY=https://maven-central.storage-download.googleapis.com/maven2 # Google's copy of it
+            export ROBOLECTRIC_REPO=$MAVEN_COPY
             sleep 20
           done
           exit 1

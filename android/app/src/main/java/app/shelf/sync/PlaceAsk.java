@@ -155,6 +155,7 @@ final class PlaceAsk {
      */
     static boolean ask(Context c, Stay s, long now) throws IOException {
         JSONObject r;
+        long asked = System.currentTimeMillis();
         try {
             r = ClipClient.of(c).near(s.lat, s.lon, s.acc(), s.from, now);
         } catch (ClipClient.Refused e) {
@@ -165,6 +166,8 @@ final class PlaceAsk {
             throw e;
         }
         TimelineService.sp(c).edit().remove("askOldHub").apply();
+        if (r.has("away")) Away.fromHub(c, r.optBoolean("away"), asked);
+        if (Away.on(c)) return true;
         JSONArray names = r.optJSONArray("names");
         if (!r.optBoolean("likely") || names == null || names.length() == 0) return true;
         try {

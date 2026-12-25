@@ -63,7 +63,7 @@ public class TimelineService extends Service implements LocationListener {
     private String via = "";                 // the map app that leads the way
     private int asked;
     private long viaAt, askAt, followedAt;   // when that was last known, when to ask next, the last position of a drive it follows
-    private long lastMoveAt, nextUpload, backoff = 60_000;
+    private long lastMoveAt, nextUpload, backoff = 60_000, awayNext;
     private PlaceAsk.Stay stay;              // where the phone is staying, to ask which place that is
     private ConnectivityManager.NetworkCallback netCb;
 
@@ -180,6 +180,11 @@ public class TimelineService extends Service implements LocationListener {
             if (!running) return;
             if (moving && SystemClock.elapsedRealtime() - lastMoveAt > STILL_AFTER) setMoving(false);
             if (SystemClock.elapsedRealtime() >= nextUpload) upload();
+            Away.look(TimelineService.this, System.currentTimeMillis());
+            if (Away.waiting(TimelineService.this) > 0 && SystemClock.elapsedRealtime() >= awayNext) {
+                awayNext = SystemClock.elapsedRealtime() + 5 * 60_000;
+                Away.send(TimelineService.this);
+            }
             askPlace();
             main.postDelayed(this, 60_000);
         }
@@ -241,15 +246,16 @@ public class TimelineService extends Service implements LocationListener {
     private void askPlace() {
         PlaceAsk.Stay s = stay;
         long now = System.currentTimeMillis(), after = PlaceAsk.after(this);
-        if (s == null || s.done || now < s.next || now - s.from < after || !PlaceAsk.on(this)) return;
-        if (PlaceAsk.night(now, java.util.TimeZone.getDefault()) || !PlaceAsk.allowed(this) || PlaceAsk.quiet(this, s.lat, s.lon, now)) { s.done = true; return; }
+        boolean away = Away.on(this); // looks exactly where, for the name the hub picks, and asks nothing
+        if (s == null || s.done || now < s.next || now - s.from < after || !away && !PlaceAsk.on(this)) return;
+        if (!away && (PlaceAsk.night(now, java.util.TimeZone.getDefault()) || !PlaceAsk.allowed(this) || PlaceAsk.quiet(this, s.lat, s.lon, now))) { s.done = true; return; }
         if (s.looks == 0 || s.to - s.from < after / 2) { // no word yet that the phone is still here
             if (s.looks++ >= 3) { s.done = true; return; }
             s.next = now + (s.looks == 1 ? 50_000 : 5 * 60_000);
             lookOnce();
             return;
         }
-        if (s.tries++ >= 4) { s.done = true; return; }
+        if (away || s.tries++ >= 4) { s.done = true; return; }
         s.next = now + s.tries * 5 * 60_000L;
         Context c = getApplicationContext();
         Ui.IO.execute(() -> {
@@ -378,11 +384,14 @@ public class TimelineService extends Service implements LocationListener {
                 for (int guard = 0; guard < 200; guard++) {
                     List<String> batch = TimelineStore.peek(c, BATCH);
                     if (batch.isEmpty()) break;
-                    cl.timelinePoints(batch);
+                    long asked = System.currentTimeMillis();
+                    org.json.JSONObject r = cl.timelinePoints(batch);
+                    if (r.has("away")) Away.fromHub(c, r.optBoolean("away"), asked); // a hub from before vacation mode doesn't say
                     TimelineStore.drop(c, batch.size());
                     sp(c).edit().putLong("lastUpload", System.currentTimeMillis()).remove("lastError").apply();
                 }
                 if (PlaceAsk.waiting(c) > 0) PlaceAsk.sendNow(c); // answers given without a connection
+                if (Away.waiting(c) > 0) Away.sendNow(c);
             } catch (ClipClient.SignedOut e) {
                 err = "This phone was signed out of the hub";
             } catch (Exception e) {

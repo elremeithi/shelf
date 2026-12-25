@@ -21,16 +21,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 import java.util.TimeZone;
 
 /** "Are you at The Bean?": when it's asked, what it says, and that an answer reaches the hub. */
@@ -40,45 +31,21 @@ public class PlaceAskTest {
     private static final long MIN = 60_000, DAY = 24 * 60 * MIN;
     private static final double LAT = 25.1, LON = 55.2, M = 1 / 111_195.0; // a metre north
 
-    private final List<String> got = Collections.synchronizedList(new ArrayList<>());
-    private volatile int status = 200;
-    private volatile String near = "{\"names\":[{\"name\":\"The Bean\",\"kind\":\"coffee shop\",\"lat\":25.1001,\"lon\":55.2,\"m\":11},{\"name\":\"Crumbs\",\"kind\":\"bakery\",\"lat\":25.1,\"lon\":55.2002,\"m\":20}],\"likely\":true}";
-    private ServerSocket hub;
+    private static final String NEAR = "{\"names\":[{\"name\":\"The Bean\",\"kind\":\"coffee shop\",\"lat\":25.1001,\"lon\":55.2,\"m\":11},{\"name\":\"Crumbs\",\"kind\":\"bakery\",\"lat\":25.1,\"lon\":55.2002,\"m\":20}],\"likely\":true}";
+    private FakeHub hub;
     private Context c;
 
     @Before
     public void start() throws IOException {
         c = RuntimeEnvironment.getApplication();
-        hub = new ServerSocket(0, 20, InetAddress.getByName("127.0.0.1"));
-        Thread t = new Thread(() -> {
-            while (!hub.isClosed()) {
-                try (Socket s = hub.accept()) { answer(s); } catch (IOException ignored) { }
-            }
-        });
-        t.setDaemon(true);
-        t.start();
-        ClipClient.sp(c).edit().putString("hub", "http://127.0.0.1:" + hub.getLocalPort()).putString("token", "t").commit();
+        hub = new FakeHub(c);
+        near(NEAR);
     }
+
+    private void near(String says) { hub.says.put("/api/timeline/near", says); }
 
     @After
     public void stop() throws IOException { hub.close(); }
-
-    /** A hub that writes down what it's asked. */
-    private void answer(Socket s) throws IOException {
-        InputStream in = s.getInputStream();
-        ByteArrayOutputStream head = new ByteArrayOutputStream(), body = new ByteArrayOutputStream();
-        for (int b; !head.toString("UTF-8").endsWith("\r\n\r\n") && (b = in.read()) >= 0; ) head.write(b);
-        String h = head.toString("UTF-8");
-        if (h.isEmpty()) return;
-        java.util.regex.Matcher len = java.util.regex.Pattern.compile("(?i)content-length: *(\\d+)").matcher(h);
-        for (int left = len.find() ? Integer.parseInt(len.group(1)) : 0, b; left > 0 && (b = in.read()) >= 0; left--) body.write(b);
-        String path = h.split(" ")[1];
-        got.add(path + " " + body.toString("UTF-8"));
-        byte[] out = (status != 200 ? "{\"error\":\"no\"}" : path.endsWith("near") ? near : "{\"ok\":true}").getBytes(StandardCharsets.UTF_8);
-        s.getOutputStream().write(("HTTP/1.1 " + status + " X\r\nContent-Type: application/json\r\nContent-Length: " + out.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        s.getOutputStream().write(out);
-        s.getOutputStream().flush();
-    }
 
     private Notification shown() {
         for (android.service.notification.StatusBarNotification n : c.getSystemService(NotificationManager.class).getActiveNotifications())
@@ -152,8 +119,8 @@ public class PlaceAskTest {
     public void theQuestion() throws Exception {
         long now = System.currentTimeMillis();
         assertTrue(PlaceAsk.ask(c, stay(now), now));
-        JSONObject sent = new JSONObject(got.get(0).substring(got.get(0).indexOf(' ')));
-        assertTrue(got.get(0), got.get(0).startsWith("/api/timeline/near "));
+        JSONObject sent = hub.said(0);
+        assertTrue(hub.got.get(0), hub.got.get(0).startsWith("/api/timeline/near "));
         assertEquals(LAT, sent.getDouble("lat"), 1e-6);
         assertEquals(now - 12 * MIN, sent.getLong("from"));
         assertEquals(now, sent.getLong("to"));
@@ -173,9 +140,9 @@ public class PlaceAskTest {
     @Test
     public void nothingLikely() throws Exception {
         long now = System.currentTimeMillis();
-        near = "{\"names\":[{\"name\":\"Far\",\"m\":90}],\"likely\":false}";
+        near("{\"names\":[{\"name\":\"Far\",\"m\":90}],\"likely\":false}");
         assertTrue(PlaceAsk.ask(c, stay(now), now));
-        near = "{\"names\":[],\"likely\":false}";
+        near("{\"names\":[],\"likely\":false}");
         assertTrue(PlaceAsk.ask(c, stay(now), now));
         assertNull(shown());
         assertEquals(0, PlaceAsk.spots(c));
@@ -184,12 +151,12 @@ public class PlaceAskTest {
     @Test
     public void aHubFromBeforeAndOneThatIsAway() throws Exception {
         long now = System.currentTimeMillis();
-        status = 403;
+        hub.status = 403;
         assertTrue(PlaceAsk.ask(c, stay(now), now));
         assertTrue(TimelineService.sp(c).getBoolean("askOldHub", false));
-        status = 429;
+        hub.status = 429;
         try { PlaceAsk.ask(c, stay(now), now); throw new AssertionError("tried again later"); } catch (IOException ok) { }
-        status = 200;
+        hub.status = 200;
         assertTrue(PlaceAsk.ask(c, stay(now), now));
         assertFalse(TimelineService.sp(c).getBoolean("askOldHub", false));
         assertNotNull(shown());
@@ -197,7 +164,7 @@ public class PlaceAskTest {
 
     @Test
     public void answers() throws Exception {
-        JSONObject ask = new JSONObject().put("at", 1234L).put("lat", LAT).put("lon", LON).put("names", new JSONObject(near).getJSONArray("names"));
+        JSONObject ask = new JSONObject().put("at", 1234L).put("lat", LAT).put("lon", LON).put("names", new JSONObject(NEAR).getJSONArray("names"));
         PlaceAsk.show(c, ask);
         PlaceAsk.say(c, ask, ask.getJSONArray("names").getJSONObject(0));
         assertNull("answered", shown());
@@ -205,18 +172,18 @@ public class PlaceAskTest {
         PlaceAsk.say(c, ask, null);
         assertEquals(3, PlaceAsk.waiting(c));
 
-        status = 503; // away: they wait
+        hub.status = 503; // away: they wait
         assertNotNull(PlaceAsk.sendNow(c));
         assertEquals(3, PlaceAsk.waiting(c));
-        got.clear();
-        status = 200;
+        hub.got.clear();
+        hub.status = 200;
         assertNull(PlaceAsk.sendNow(c));
         assertEquals(0, PlaceAsk.waiting(c));
-        assertEquals(3, got.size());
+        assertEquals(3, hub.got.size());
         JSONObject[] a = new JSONObject[3];
         for (int i = 0; i < 3; i++) {
-            assertTrue(got.get(i).startsWith("/api/timeline/answers "));
-            a[i] = new JSONObject(got.get(i).substring(got.get(i).indexOf(' ')));
+            assertTrue(hub.got.get(i).startsWith("/api/timeline/answers "));
+            a[i] = hub.said(i);
             assertEquals(1234, a[i].getLong("at"));
             assertEquals(LAT, a[i].getDouble("lat"), 1e-9);
         }
@@ -227,7 +194,7 @@ public class PlaceAskTest {
         assertFalse(a[1].has("plat") || a[1].has("none"));
         assertTrue(a[2].getBoolean("none") && !a[2].has("name"));
 
-        status = 400; // never taken: not kept for ever
+        hub.status = 400; // never taken: not kept for ever
         PlaceAsk.say(c, ask, null);
         assertTrue(PlaceAsk.sendNow(c).contains("didn't take"));
         assertEquals(0, PlaceAsk.waiting(c));
@@ -244,7 +211,7 @@ public class PlaceAskTest {
         new PlaceAsk.Tapped().onReceive(c, new Intent().putExtra("ask", ask.toString()).putExtra("what", PlaceAsk.NEVER));
         assertNull(shown());
         assertTrue(PlaceAsk.quiet(c, LAT, LON, now + 2000 * DAY));
-        assertEquals("nothing goes to the hub", 0, got.size() + PlaceAsk.waiting(c));
+        assertEquals("nothing goes to the hub", 0, hub.got.size() + PlaceAsk.waiting(c));
         new PlaceAsk.Tapped().onReceive(c, new Intent()); // nothing in it
     }
 }
