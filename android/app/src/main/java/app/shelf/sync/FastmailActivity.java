@@ -54,7 +54,27 @@ public class FastmailActivity extends Activity {
         return h.equals("fastmail.com") || h.endsWith(".fastmail.com");
     }
 
-    /** The same address, asking for the layout of a computer: Fastmail gives Android the phone's otherwise. */
+    /**
+     * The browser's name as a computer's, like "Desktop site" in Chrome. Fastmail looks at it to pick
+     * a layout, and gives Android the phone's; the address below says it only for the page it opens.
+     */
+    static String computer(String ua) {
+        return ua.replaceFirst("\\([^)]*Android[^)]*\\)", "(X11; Linux x86_64)").replace(" Version/4.0", "").replace(" Mobile", "");
+    }
+
+    /** Folders, list and message fit side by side from 992 points; on a narrower screen all of it is somewhat smaller. */
+    static final int ROOM = 1000;
+
+    private void fit() {
+        int dp = Math.round(web.getWidth() / getResources().getDisplayMetrics().density);
+        if (dp <= 0) return;
+        web.evaluateJavascript("(function(w){var d=document,m=d.querySelector('meta[name=viewport]');"
+                + "if(!d.head||!/(^|\\.)fastmail\\.com$/.test(location.hostname))return;"
+                + "if(!m){m=d.createElement('meta');m.name='viewport';d.head.appendChild(m)}"
+                + "if(m.content!==w)m.content=w})('" + (dp < ROOM ? "width=" + ROOM : "width=device-width, initial-scale=1") + "')", null);
+    }
+
+    /** The same address, asking for the layout of a computer. */
     static String wide(Uri u) {
         return u == null || !own(u) ? HOME : u.getQueryParameter("ui") != null ? u.toString() : u.buildUpon().appendQueryParameter("ui", "desktop").build().toString();
     }
@@ -86,6 +106,10 @@ public class FastmailActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportMultipleWindows(true);
+        s.setUserAgentString(computer(s.getUserAgentString()));
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        web.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) fit(); });
         web.setBackgroundColor(getColor(R.color.bg));
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
@@ -148,6 +172,9 @@ public class FastmailActivity extends Activity {
             if (!r.isForMainFrame() || own(r.getUrl()) || attachment(r.getUrl())) return null;
             return new WebResourceResponse("text/plain", "utf-8", 403, "Not opened here", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
         }
+
+        @Override public void onPageCommitVisible(WebView v, String url) { fit(); }
+        @Override public void onPageFinished(WebView v, String url) { fit(); }
 
         @Override
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {

@@ -33,6 +33,14 @@ public class FastmailTest {
     }
 
     @Test
+    public void looksLikeAComputer() {
+        String want = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+        assertEquals(want, FastmailActivity.computer("Mozilla/5.0 (Linux; Android 15; Pixel Tablet Build/AP4A.250105.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Safari/537.36"));
+        assertEquals(want, FastmailActivity.computer("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"));
+        assertEquals(want, FastmailActivity.computer(want));
+    }
+
+    @Test
     @Config(sdk = 34, qualifiers = "sw800dp")
     public void onATablet() {
         Context c = RuntimeEnvironment.getApplication();

@@ -1,0 +1,56 @@
+# Opens Fastmail's own screen on an Android tablet (android/e2e/tablet.py), up to its public sign-in
+# page. Fastmail changes now and then, so this also runs once a month; it publishes nothing.
+name: tablet test
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 11 * *"
+  push:
+    branches: ["claude/**"]
+    paths: ["android/e2e/tablet.py", ".github/workflows/tablet-test.yml", "android/app/src/main/java/app/shelf/sync/FastmailActivity.java"]
+permissions:
+  contents: read
+concurrency:
+  group: tablet-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tablet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      HUB_PASSWORD: phone-test-password
+      API: "35"
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - name: Start a hub, the emulator, and build the app
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends imagemagick >/dev/null
+          mkdir -p "$RUNNER_TEMP/cfg" "$RUNNER_TEMP/files"
+          docker run -d --name hub -p 8080:8080 -e HUB_PASSWORD="$HUB_PASSWORD" -e TZ=UTC -v "$RUNNER_TEMP/cfg:/config" -v "$RUNNER_TEMP/files:/data/shelf" "ghcr.io/${GITHUB_REPOSITORY_OWNER}/s71-hub:latest"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sm="$ANDROID_HOME/cmdline-tools/latest/bin"
+          img="system-images;android-$API;google_apis;x86_64"
+          yes | "$sm/sdkmanager" --licenses >/dev/null || true
+          "$sm/sdkmanager" emulator platform-tools "$img" >/dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/shots"
+          echo no | "$sm/avdmanager" create avd -n phone -k "$img" -d pixel_tablet
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 3 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          (cd android && ./gradlew --no-daemon -q assembleDebug)
+          curl -fs --retry 30 --retry-all-errors --retry-delay 2 -o /dev/null http://127.0.0.1:8080/healthz
+      - name: Use the app
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          sleep 10
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" -q install websocket-client
+          "$RUNNER_TEMP/py/bin/python" android/e2e/tablet.py android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/shots"
+      - name: Pictures
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/shots" && montage *.png -resize 640x -tile 4x -geometry +8+8 -background '#444' -quality 65 all.jpg && rm -f *.png && ls -l
+          echo "PICTURES"; base64 -w 4000 all.jpg; echo "END OF PICTURES"

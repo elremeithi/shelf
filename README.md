@@ -54,6 +54,8 @@ Updates show up in the Docker tab like any other container. The **Auto Update Ap
 - The pages sign in like any browser does. The phone's own sign-ins (clipboard sync, sync folders) can do much less, and never become one.
 - When the usual address doesn't answer, the app goes on to the other one if that is https, and asks first if it isn't. Each address has its own sign-in.
 
+**Fastmail on a tablet:** on RaidPilot's Mail page, **Fastmail itself** opens Fastmail's own web app on a screen of its own, always in its computer layout, with folders, list and message side by side. You sign in to Fastmail there, and the app keeps it open beside the hub. The sign-in stays on the tablet: nothing goes through the hub. On a phone, use Fastmail's own app.
+
 ### Sync folders
 
 - **Two-way**: new and changed files are copied both ways. Deleting a file on one side never deletes it on the other. When a phone edit replaces a server file, the old one is kept in the folder's hidden `.shelf-versions`; when both sides changed a file, both copies are kept.
@@ -74,6 +76,12 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 - **Codes go to the PC by themselves:** a text message or app alert that carries a one-time code is sent to the PC the moment it arrives, with no tap on the phone, and pops up there. Text messages are read as they arrive (permission: text messages), which also works on Android 15 and later, where Android hides codes in notifications from other apps. App alerts are read with notification access. Only messages with a code leave the phone, checked the same way as on the hub (same keywords and rules), and none are stored. If the hub can't be reached, the code is retried for about a minute. On Android 13 and later, for an app not installed from the Play Store, first allow restricted settings in the app's App info.
 - **To the PC:** Android lets apps read the clipboard only while they're open, so send with the **Send clipboard** tile in Quick Settings, Share → **Send to my PC** (text or a screenshot), or **Send my clipboard** in the app.
 - A quiet notification shows while the live connection runs. Allow the app to run in the background (the app offers it) so nothing arrives late.
+
+**Names of places for the Timeline** (menu → **Timeline recording** → **Names from your map app**):
+
+- Share a place from any map app to RaidPilot and choose **Timeline: use this name for the place**. The hub then offers that name for the times you were there. A file of saved places (GPX, KML, GeoJSON, or Vela Maps' own) brings all its names at once. Google's short links don't say where they lead, so the app first asks whether it may ask Google.
+- With [Vela Maps](https://github.com/PimpinPumpkin/Vela) and Shizuku, the app also fetches where your drives went, and the way there if you like. Switch on **Save my trips** in Vela Maps first. It uses commands Vela Maps has for its own developers, which work only while its map is open, and leaves everything there as it was.
+- The app only sends names and points. It never gets to see where you've been.
 
 **Widgets and shortcuts** (menu → **Widgets and shortcuts**, or hold an empty spot on the home screen → Widgets → RaidPilot):
 
@@ -98,7 +106,7 @@ For a release build, sign with your own key; it must stay the same for every upd
 SHELF_KEYSTORE=/path/release.jks SHELF_KEYSTORE_PASSWORD=... ./gradlew assembleRelease
 ```
 
-GitHub runs every test when `android/` changes (`.github/workflows/android-test.yml`), and also uses the app in an emulator against a real hub, starting with updates from the last 1.x and the published 2.x (`android/e2e/phone.py`). To run the unit tests yourself, start Shelf, set `SHELF_TEST_URL`, `SHELF_TEST_DATA` (the folder it serves), `SHELF_TEST_USER` and `SHELF_TEST_PASS`, and run `./gradlew testDebugUnitTest`.
+GitHub runs every test when `android/` changes (`.github/workflows/android-test.yml`), and also uses the app in an emulator against a real hub, starting with updates from the last 1.x and the published 2.x (`android/e2e/phone.py`). `android/e2e/maps.py` drives a short way in the real Vela Maps, and `android/e2e/tablet.py` opens Fastmail's sign-in page on a tablet. To run the unit tests yourself, start Shelf, set `SHELF_TEST_URL`, `SHELF_TEST_DATA` (the folder it serves), `SHELF_TEST_USER` and `SHELF_TEST_PASS`, and run `./gradlew testDebugUnitTest`.
 
 ## Settings
 
