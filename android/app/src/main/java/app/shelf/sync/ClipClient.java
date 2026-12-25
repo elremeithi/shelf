@@ -272,9 +272,11 @@ final class ClipClient {
     interface Events { void on(String name, JSONObject data, JSONArray list); }
 
     private volatile HttpURLConnection live;
+    private volatile boolean hungUp; // also while it's still connecting
 
-    /** Ends the live stream from another thread. Not on the main one. */
+    /** Ends the live stream from another thread, for good. Not on the main one. */
     void hangUp() {
+        hungUp = true;
         HttpURLConnection con = live;
         if (con != null) con.disconnect();
     }
@@ -292,6 +294,7 @@ final class ClipClient {
             int st = con.getResponseCode();
             if (st == 401 || con.getHeaderField("X-S71-Locked") != null) throw new SignedOut(); // signed out, or the panic button
             if (st != 200) throw new IOException(json(con, st).optString("error", "The hub answered HTTP " + st));
+            if (hungUp) return;
             BufferedReader r = new BufferedReader(new InputStreamReader(con.getInputStream(), StandardCharsets.UTF_8));
             String name = "", line;
             StringBuilder data = new StringBuilder();

@@ -131,6 +131,7 @@ public class ClipService extends Service {
                 slow = Power.level(this) != Power.OFF;
                 line = ClipClient.of(this);
                 line.stream(slow, this::onEvent);
+                if (again) continue; // power saving was switched
                 state = "Connection dropped, trying again";
             } catch (ClipClient.SignedOut e) {
                 ClipClient.sp(this).edit().remove("token").apply();
@@ -152,7 +153,7 @@ public class ClipService extends Service {
                 stopSelf();
                 return;
             } catch (Exception e) {
-                if (again) continue; // power saving was switched
+                if (again) continue;
                 state = "Can't reach the hub: " + e.getMessage();
                 // can't reach the hub itself: listen for its prompts through the relay meanwhile
                 if (Relay.on(this) && Unlocker.setUp(this)) {
