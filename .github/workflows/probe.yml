@@ -10,7 +10,7 @@ jobs:
   probe:
     strategy:
       fail-fast: false
-      matrix: { api: ["34", "35", "36", "37.0"] }
+      matrix: { api: ["34", "35", "36"] }
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -22,7 +22,7 @@ jobs:
           sm="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$sm/sdkmanager" --licenses >/dev/null || true
           "$sm/sdkmanager" --list 2>/dev/null | grep "system-images;android-3[4-9].*x86_64" | awk '{print $1}' | sort -u
-          img="$("$sm/sdkmanager" --list 2>/dev/null | grep -o "system-images;android-${{ matrix.api }};google_apis_playstore[a-z0-9_]*;x86_64" | sort | head -1)"
+          img="$("$sm/sdkmanager" --list 2>/dev/null | grep -o "system-images;android-${{ matrix.api }};google_apis;x86_64" | sort | head -1)"
           echo "image: $img"; [ -n "$img" ]
           "$sm/sdkmanager" emulator platform-tools "$img" >/dev/null
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
@@ -59,6 +59,9 @@ jobs:
           a jobs 'dumpsys jobscheduler | grep -c "com.google.android.gms"'
           a usage 'dumpsys usagestats | head -5'; a health 'cmd health_connect help; dumpsys healthconnect | head -20'; a cb 'dumpsys clipboard | head -40'
           a safety 'cmd package list features | head -80'
+          a netstats-full 'dumpsys netstats --full --uid | head -c 60000'; a discrete0 'dumpsys appops --history --include-discrete 0 --package com.google.android.gms | head -c 60000'
+          a pkgs 'time dumpsys package packages | grep -E "^  Package .|c2dm.permission.RECEIVE: granted=true|permission.AD_ID: granted=true" | head -60'
+          a one 'time dumpsys package com.google.android.gms | sed -n "/^Packages:/,\$p" | head -c 30000'; a ops-all 'time dumpsys appops | head -c 90000'; a users 'pm list users'
           ls -l
       - name: Its answers
         if: always()
