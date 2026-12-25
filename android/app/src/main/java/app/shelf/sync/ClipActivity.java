@@ -249,7 +249,7 @@ public class ClipActivity extends Activity {
         toggle("autoCopyCodes", false, "Copy codes from my PC straight away", "Off: they pop up with a Copy code button.");
         toggle("notifyAll", false, "Notify for everything", "Off: only codes pop up; text and pictures arrive quietly.");
 
-        boolean listen = listenerAllowed();
+        boolean listen = listenerAllowed(this);
         boolean sms = !getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
                 || checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED;
         if (ClipClient.sendCodes(this) && !sms) {
@@ -333,9 +333,9 @@ public class ClipActivity extends Activity {
         Ui.add(page, out, 24);
     }
 
-    private boolean listenerAllowed() {
-        String flat = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
-        return flat != null && flat.contains(new ComponentName(this, CodeListener.class).flattenToString());
+    static boolean listenerAllowed(android.content.Context c) {
+        String flat = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
+        return flat != null && flat.contains(new ComponentName(c, CodeListener.class).flattenToString());
     }
 
     private void toggle(String key, boolean def, String title, String desc) {

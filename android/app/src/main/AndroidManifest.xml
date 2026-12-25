@@ -38,6 +38,16 @@
     <!-- Only for saving downloads from the web view on Android 8 and 9. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
+    <!-- Map apps: whether Vela Maps is there, and the name of the one a place is shared from. -->
+    <queries>
+        <package android:name="app.vela" />
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="app.organicmaps" />
+        <package android:name="net.osmand" />
+        <package android:name="net.osmand.plus" />
+        <package android:name="moe.shizuku.privileged.api" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

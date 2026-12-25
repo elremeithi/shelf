@@ -232,6 +232,8 @@ public class TimelineActivity extends Activity {
 
         Ui.add(page, Ui.text(this, "Points wait on this phone while it's offline and go to the hub when it's back. On the hub's Timeline page you can name places, open them in Organic Maps, OsmAnd or Vela Maps, and delete a day or everything.", 13, R.color.dim, false), 12);
 
+        maps();
+
         if (TimelineStore.size(this) > 0) {
             Button del = Ui.button(this, "Delete points not sent yet", false);
             del.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
@@ -240,6 +242,69 @@ public class TimelineActivity extends Activity {
                     .setNegativeButton("Cancel", null).show());
             Ui.add(page, del, 16);
         }
+    }
+
+    // ---------- map apps ----------
+
+    private void maps() {
+        Ui.add(page, Ui.text(this, "Names from your map app", 18, R.color.text, true), 26);
+        Ui.add(page, Ui.text(this, "Share a place from Vela Maps, Google Maps, Organic Maps or another map app to RaidPilot and choose Timeline: the hub then offers its name for your stays there. A file of saved places works too: export it in the map app and share it the same way.", 14, R.color.dim, false), 4);
+        if (!VelaTrips.installed(this)) return;
+        toggle("Vela Maps: where my drives went", "When a drive ends in Vela, the name of where it went goes to your hub. Needs Shizuku, and \"Save my trips\" turned on in Vela's settings.", "velaTrips", VelaTrips.on(this), on -> {
+            if (on && !ClipWatch.shizukuAllowed()) shizukuTap();
+            draw();
+        });
+        if (!VelaTrips.on(this)) return;
+        toggle("Also the way there", "Adds each drive's points to your timeline, for when this app wasn't recording.", "velaRoute", VelaTrips.route(this), on -> { });
+        if (!ClipWatch.shizukuAllowed()) step("Allow Shizuku", "Vela keeps its drives to itself. Shizuku lets this app ask for them.", v -> shizukuTap());
+        else if (!ClipActivity.listenerAllowed(this)) step("Notice when a drive ends", "Vela's notification goes away then, so this needs notification access. The same access sends one-time codes to your PC, if that's on under Clipboard sync.", v -> Ui.IO.execute(() -> {
+            try { ClipWatch.shell("cmd", "notification", "allow_listener", getPackageName() + "/" + CodeListener.class.getName()); } catch (Exception e) { Log.w(TimelineService.TAG, "listener: " + e); }
+            runOnUiThread(() -> {
+                if (!ClipActivity.listenerAllowed(this)) startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                draw();
+            });
+        }));
+        Button now = Ui.button(this, "Look for drives now", false);
+        now.setOnClickListener(v -> { now.setEnabled(false); velaNow(); });
+        Ui.add(page, now, 10);
+    }
+
+    private void velaNow() {
+        if (!ClipWatch.shizukuAllowed()) { shizukuTap(); draw(); return; }
+        android.content.Context c = getApplicationContext();
+        Ui.IO.execute(() -> {
+            String said;
+            try {
+                try {
+                    said = VelaTrips.sync(c);
+                } catch (VelaTrips.NotOpen e) { // it answers only with its map open
+                    runOnUiThread(() -> startActivity(getPackageManager().getLaunchIntentForPackage(VelaTrips.VELA)));
+                    Thread.sleep(5000);
+                    said = VelaTrips.sync(c);
+                }
+            } catch (Exception e) {
+                said = e.getMessage() == null ? "That didn't work" : e.getMessage();
+            }
+            String s = said;
+            runOnUiThread(() -> { Toast.makeText(c, s, Toast.LENGTH_LONG).show(); if (!isDestroyed()) draw(); });
+        });
+    }
+
+    private void toggle(String title, String desc, String key, boolean is, java.util.function.Consumer<Boolean> then) {
+        LinearLayout row = Ui.row(this), txt = Ui.column(this);
+        txt.addView(Ui.text(this, title, 16, R.color.text, false));
+        txt.addView(Ui.text(this, desc, 13, R.color.dim, false));
+        row.addView(txt, Ui.weight(this, 0));
+        Switch sw = new Switch(this);
+        sw.setChecked(is);
+        sw.setContentDescription(title);
+        sw.setOnCheckedChangeListener((v, on) -> {
+            TimelineService.sp(this).edit().putBoolean(key, on).apply();
+            then.accept(on);
+        });
+        row.addView(sw);
+        row.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        Ui.add(page, row, 8);
     }
 
     private void step(String title, String desc, android.view.View.OnClickListener go) {

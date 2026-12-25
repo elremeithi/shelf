@@ -68,7 +68,7 @@ final class ClipWatch {
 
     // Shizuku 13 keeps newProcess private (it prefers a bound service), but it's still there and
     // is the simplest way to run one command.
-    private static Process newProcess(String[] cmd) throws Exception {
+    static Process newProcess(String[] cmd) throws Exception {
         Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
         m.setAccessible(true);
         return (Process) m.invoke(null, cmd, null, null);

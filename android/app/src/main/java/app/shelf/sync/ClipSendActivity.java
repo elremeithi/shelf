@@ -94,6 +94,15 @@ public class ClipSendActivity extends Activity {
         List<String> labels = new ArrayList<>();
         List<Runnable> acts = new ArrayList<>();
         boolean image = sUri != null && sType.startsWith("image/");
+        MapPlaces.Place place = sUri == null ? MapPlaces.shared(sText, sSubject) : null;
+        if (place != null) {
+            labels.add("Timeline: use this name for the place");
+            acts.add(() -> toTimeline(place));
+        }
+        if (sUri != null && MapPlaces.isFile(sName)) {
+            labels.add("Timeline: use the names of its places");
+            acts.add(this::fileToTimeline);
+        }
         if (sUri == null || image) {
             labels.add(image ? "Clipboard: copy the picture to my other devices" : "Clipboard: copy to my other devices");
             acts.add(() -> { if (image) sendImage(sUri, "share"); else sendText(sText, "share"); });
@@ -123,6 +132,78 @@ public class ClipSendActivity extends Activity {
                 .setNegativeButton("Cancel", (d, i) -> finish())
                 .setOnCancelListener(d -> finish())
                 .show();
+    }
+
+    // ---------------- to the Timeline: what a map app calls a place ----------------
+
+    private void toTimeline(MapPlaces.Place p) {
+        if (p.located() && !p.name.isEmpty()) { sendPlaces(java.util.Collections.singletonList(p)); return; }
+        android.widget.EditText name = new android.widget.EditText(this);
+        name.setText(p.name);
+        name.setHint("Name");
+        name.setSingleLine();
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        int q = Ui.dp(this, 20);
+        box.setPadding(q, 0, q, 0);
+        box.addView(name);
+        android.location.Location here = p.located() ? null : TimelineService.lastKnown(this);
+        String url = MapPlaces.link(sText);
+        boolean ask = !p.located() && url != null && (url.contains("google.") || url.contains("goo.gl"));
+        AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Name for the Timeline").setView(box)
+                .setNegativeButton("Cancel", (d, i) -> finish()).setOnCancelListener(d -> finish());
+        if (p.located()) b.setPositiveButton("Save", (d, i) -> sendPlaces(one(name, p.lat, p.lon)));
+        else {
+            b.setMessage("The link doesn't say where this is." + (ask ? " Google can, or say that you're there now." : here != null ? " Are you there now?" : ""));
+            if (ask) b.setPositiveButton("Ask Google", (d, i) -> Ui.IO.execute(() -> {
+                try {
+                    double[] at = MapPlaces.ask(url);
+                    if (at == null) finishWith("Not sent: Google didn't say where it is. Share it again when you're there");
+                    else runOnUiThread(() -> sendPlaces(one(name, at[0], at[1])));
+                } catch (Exception e) { finishWith("Not sent: Google can't be reached"); }
+            }));
+            if (here != null) b.setNeutralButton("I'm there now", (d, i) -> sendPlaces(one(name, here.getLatitude(), here.getLongitude())));
+        }
+        b.show();
+    }
+
+    private static List<MapPlaces.Place> one(android.widget.EditText name, double lat, double lon) {
+        return java.util.Collections.singletonList(new MapPlaces.Place(MapPlaces.clean(name.getText().toString()), lat, lon));
+    }
+
+    private void fileToTimeline() {
+        Ui.IO.execute(() -> {
+            try (InputStream in = getContentResolver().openInputStream(sUri)) {
+                if (in == null) throw new IOException("can't open the file");
+                List<MapPlaces.Place> ps = MapPlaces.file(new String(ClipClient.readAll(in, ClipClient.MAX_IMAGE), StandardCharsets.UTF_8));
+                if (ps.isEmpty()) { finishWith("Not sent: there are no places with a name in it"); return; }
+                runOnUiThread(() -> sendPlaces(ps));
+            } catch (Exception e) {
+                finishWith("Not sent: " + e.getMessage());
+            }
+        });
+    }
+
+    private void sendPlaces(List<MapPlaces.Place> ps) {
+        if (ps.size() == 1 && ps.get(0).name.isEmpty()) { finishWith("Not sent: it has no name"); return; }
+        String from = appName();
+        Ui.IO.execute(() -> {
+            try {
+                ClipClient.of(this).timelinePlaces(ps, from);
+                finishWith(ps.size() == 1 ? "The Timeline knows " + ps.get(0).name : ps.size() + " names sent to the Timeline");
+            } catch (Exception e) {
+                finishWith("Not sent: " + e.getMessage());
+            }
+        });
+    }
+
+    /** The app it was shared from, by its name. */
+    private String appName() {
+        Uri r = getReferrer();
+        try {
+            if (r != null && "android-app".equals(r.getScheme())) return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(r.getHost(), 0)).toString();
+        } catch (Exception ignored) { }
+        return "your phone";
     }
 
     /** Folders one level at a time: tap one to open it, then "Save here". */

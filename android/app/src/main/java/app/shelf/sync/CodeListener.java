@@ -9,7 +9,7 @@ import android.service.notification.StatusBarNotification;
 /**
  * Reads new notifications (text messages, bank and app sign-in alerts) for one-time codes and
  * sends just those to the hub, so they pop up on the PC at once. Notifications without a code
- * never leave the phone. It runs only after you allow notification access for Shelf.
+ * never leave the phone. When Vela Maps' own one goes away, a drive ended (VelaTrips). It runs only after you allow notification access for Shelf.
  */
 public class CodeListener extends NotificationListenerService {
     @Override
@@ -19,6 +19,12 @@ public class CodeListener extends NotificationListenerService {
         if (n == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
         String text = textOf(n);
         if (!text.isEmpty()) CodeSender.offer(this, text, "notification");
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn) {
+        if (sbn == null || !VelaTrips.VELA.equals(sbn.getPackageName()) || sbn.getNotification() == null) return;
+        if ((sbn.getNotification().flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0) VelaTrips.ended(this);
     }
 
     @Override

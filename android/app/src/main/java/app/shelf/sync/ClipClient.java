@@ -149,6 +149,22 @@ final class ClipClient {
         return call("POST", "/api/timeline/points", b.toString().getBytes(StandardCharsets.UTF_8), "application/json");
     }
 
+    /** Names of places from a map app, for the hub to name stays with. It keeps each once. */
+    void timelinePlaces(List<MapPlaces.Place> ps, String from) throws IOException {
+        for (int i = 0; i < ps.size(); i += MapPlaces.MOST) {
+            String body;
+            try { body = MapPlaces.body(ps.subList(i, Math.min(ps.size(), i + MapPlaces.MOST)), from); } catch (org.json.JSONException e) { throw new IOException(e); }
+            try {
+                call("POST", "/api/timeline/suggestions", body.getBytes(StandardCharsets.UTF_8), "application/json");
+            } catch (SignedOut e) {
+                throw e;
+            } catch (IOException e) { // a hub from before this has no such call
+                String m = String.valueOf(e.getMessage());
+                throw m.contains("404") || m.contains("an app can't do this") ? new IOException("RaidPilot on the server needs an update for this") : e;
+            }
+        }
+    }
+
     // ---------- sharing into the hub's apps ----------
 
     /** Which share choices the hub offers: {"shelf": bool, "flowchat": bool}. */

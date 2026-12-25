@@ -77,6 +77,21 @@ public class TimelineService extends Service implements LocationListener {
         return Build.VERSION.SDK_INT < 29 || c.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** Where the phone was last, if that's known and a few minutes old at most. */
+    static android.location.Location lastKnown(Context c) {
+        if (!allowed(c)) return null;
+        LocationManager lm = c.getSystemService(LocationManager.class);
+        android.location.Location best = null;
+        for (String p : lm.getProviders(true)) {
+            try {
+                android.location.Location l = lm.getLastKnownLocation(p);
+                if (l == null || System.currentTimeMillis() - l.getTime() > 5 * 60_000 || l.getAccuracy() > 100) continue;
+                if (best == null || l.getAccuracy() < best.getAccuracy()) best = l;
+            } catch (SecurityException ignored) { }
+        }
+        return best;
+    }
+
     /** Starts or stops recording, as the switch and the permissions say. */
     static void sync(Context c) {
         Intent i = new Intent(c, TimelineService.class);

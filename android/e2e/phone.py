@@ -644,30 +644,48 @@ def older_hub():
     fine()
 
 
-IME = sh("settings get secure default_input_method").strip()
-web = hub("POST", "/api/login", {"user": "admin", "password": PASS})[1]
-adb("root", check=False)
-time.sleep(3)
-adb("wait-for-device")
-sh(f"ime disable {IME}")  # adb types without it, and it would cover the page
-sh(f"svc power stayon true; settings put system screen_off_timeout 1800000; locksettings set-pin {PIN}; settings put secure show_ime_with_hard_keyboard 0")
-sh("input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_MENU")
-time.sleep(1)
-sh(f"input text {PIN}")
-key("KEYCODE_ENTER")
-key("KEYCODE_HOME")
-adb("logcat", "-c", check=False)
-adb("logcat", "-b", "crash", "-c", check=False)
-print("Android", sh("getprop ro.build.version.release").strip(), "WebView", re.sub(r"\s+", " ", sh("dumpsys webviewupdate | grep 'Current WebView'", check=False)))
-for f in (old_version_set_up, update, not_yet, sign_in, this_version, the_menu, the_menu_further_down, shelf, flowchat, back, turned, upright, settings_page, pc_tools,
-          download, came_back, offline, clipboard_sync, copied, shortcuts, widgets, widget_taps, widget_figures, unlock_key, approve, dark_and_large, fresh, keyboard, older_hub):
-    step(f)
-    if f in (old_version_set_up, update, sign_in, this_version) and results[-1][1]:
-        break  # nothing after it can work
-bad = [r for r in results if r[1]]
-print(f"\n{len(results) - len(bad)} of {len(results)} steps passed")
-for name, why in bad:
-    print("  FAILED", name, "-", why[:300])
-if bad:
-    print(adb("logcat", "-d", "-t", "400", check=False)[-12000:])
-sys.exit(1 if bad else 0)
+IME = web = None
+
+
+def ready():
+    """An unlocked phone, and a sign-in to the hub of its own to look with"""
+    global IME, web
+    IME = sh("settings get secure default_input_method").strip()
+    web = hub("POST", "/api/login", {"user": "admin", "password": PASS})[1]
+    adb("root", check=False)
+    time.sleep(3)
+    adb("wait-for-device")
+    sh(f"ime disable {IME}")  # adb types without it, and it would cover the page
+    sh(f"svc power stayon true; settings put system screen_off_timeout 1800000; locksettings set-pin {PIN}; settings put secure show_ime_with_hard_keyboard 0")
+    sh("input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_MENU")
+    time.sleep(1)
+    sh(f"input text {PIN}")
+    key("KEYCODE_ENTER")
+    key("KEYCODE_HOME")
+    adb("logcat", "-c", check=False)
+    adb("logcat", "-b", "crash", "-c", check=False)
+    print("Android", sh("getprop ro.build.version.release").strip(), "WebView", re.sub(r"\s+", " ", sh("dumpsys webviewupdate | grep 'Current WebView'", check=False)))
+
+
+def finish():
+    bad = [r for r in results if r[1]]
+    print(f"\n{len(results) - len(bad)} of {len(results)} steps passed")
+    for name, why in bad:
+        print("  FAILED", name, "-", why[:300])
+    if bad:
+        print(adb("logcat", "-d", "-t", "400", check=False)[-12000:])
+    sys.exit(1 if bad else 0)
+
+
+def main():
+    ready()
+    for f in (old_version_set_up, update, not_yet, sign_in, this_version, the_menu, the_menu_further_down, shelf, flowchat, back, turned, upright, settings_page, pc_tools,
+              download, came_back, offline, clipboard_sync, copied, shortcuts, widgets, widget_taps, widget_figures, unlock_key, approve, dark_and_large, fresh, keyboard, older_hub):
+        step(f)
+        if f in (old_version_set_up, update, sign_in, this_version) and results[-1][1]:
+            break  # nothing after it can work
+    finish()
+
+
+if __name__ == "__main__":
+    main()

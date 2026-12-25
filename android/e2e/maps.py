@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Names of places from map apps, on a real Android with the real Vela Maps and the real Shizuku.
+
+  maps.py <this version> <Vela Maps> <Shizuku> <folder for the pictures>
+
+Vela Maps changes often, and the way its drives are fetched (VelaTrips.java) rests on commands it
+has for its own developers. This drives a short way in it and looks whether the hub gets the name
+of where it went. phone.py says how the hub and the phone are set up.
+"""
+import json, re, sys, time
+
+APK, VELA, SHIZUKU, SHOTS = sys.argv[1:5]
+sys.argv = [sys.argv[0], APK, APK, APK, SHOTS]
+import phone
+from phone import APP, adb, hub, key, menu, screen, scroll_to, sh, shot, step, tap, there, wait
+
+TO = "Dolores Park, San Francisco"
+FROM = (37.7650, -122.4350)
+
+
+def dev(cmd, arg=None):
+    said = sh(f"am broadcast -a app.vela.DEV -p app.vela --es cmd {cmd}" + (f" --es arg '{arg}'" if arg else ""))
+    print("vela", cmd, arg or "", "->", said.strip().splitlines()[-1][:300], flush=True)
+    return said
+
+
+def turn_on(name, *keys):
+    """Sets switches in one of Vela's own files, while it isn't running"""
+    d = "/data/data/app.vela"
+    file, mine = f"{d}/shared_prefs/{name}.xml", f"{SHOTS}/../{name}.xml"
+    old = sh(f"cat {file}", check=False)
+    print(name, "had:", re.sub(r"\s+", " ", old)[:600])
+    lines = [l for l in old.splitlines() if re.match(r"\s+<", l) and not any(f'"{k}"' in l for k in keys)]
+    lines += [f'    <boolean name="{k}" value="true" />' for k in keys]
+    with open(mine, "w") as f:
+        f.write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n" + "\n".join(lines) + "\n</map>\n")
+    adb("push", mine, file)
+    sh(f"chown $(stat -c %u:%g {d}) {file}; chmod 660 {file}; restorecon {file}")
+
+
+def suggestions():
+    return hub("GET", "/api/timeline", cookie=phone.web)[0]["suggestions"]
+
+
+def installed():
+    """The app is installed and connected"""
+    adb("install", "-g", APK, timeout=180)
+    phone.fresh()
+    phone.sign_in()
+
+
+def shared_text():
+    """A place shared from a map app gives its name to the Timeline"""
+    was = suggestions()
+    sh("am start -a android.intent.action.SEND -t text/plain -n " + APP + "/.ClipSendActivity --es android.intent.extra.TEXT "
+       "$'The Bean\\n12 Mission St\\nhttps://www.google.com/maps/search/?api=1&query=The%20Bean%2037.7601%2C-122.4201'")
+    tap(wait("Timeline: use this name for the place"), 4)
+    assert suggestions() == was + 1, suggestions()
+    n = hub("GET", "/api/timeline/names?lat=37.7601&lon=-122.4201", cookie=phone.web)[0]["names"]
+    assert n[0]["name"] == "The Bean", n
+
+
+def shizuku_runs():
+    """Shizuku runs as the phone's shell"""
+    adb("install", "-g", SHIZUKU, timeout=120)
+    sh("am start -W -n moe.shizuku.privileged.api/moe.shizuku.manager.MainActivity", timeout=90)
+    time.sleep(3)
+    lib = re.search(r"package:(.*)/base\.apk", sh("pm path moe.shizuku.privileged.api")).group(1)
+    print(sh(f"su shell {lib}/lib/x86_64/libshizuku.so", timeout=60)[-600:])
+    time.sleep(4)
+    assert "shizuku_server" in sh("ps -A -o USER,NAME | grep shizuku", check=False)
+    key("KEYCODE_HOME")
+
+
+def vela_drives():
+    """A short drive in Vela Maps, which it records"""
+    adb("install", "-g", VELA, timeout=240)
+    print("Vela", sh("dumpsys package app.vela | grep -m1 versionName").strip())
+    sh("am start -W -n $(cmd package resolve-activity --brief app.vela | tail -1)", timeout=90)
+    time.sleep(12)
+    shot("vela-first")
+    print("its first screen:", "; ".join(dict.fromkeys(n.text or n.desc for n in screen() if n.text or n.desc))[:900])
+    # "Save my trips" on and its first questions answered, as its own screens would leave them
+    sh("am force-stop app.vela")
+    turn_on("vela_settings", "trip_recording_on")
+    turn_on("vela_onboarding", "welcome_done", "location_prompt_done", "voice_prompt_done", "donate_prompt_done", "car_prompt_done")
+    adb("emu", "geo", "fix", str(FROM[1]), str(FROM[0]))
+    sh("am start -W -n $(cmd package resolve-activity --brief app.vela | tail -1)", timeout=90)
+    time.sleep(10)
+    sh("setprop debug.vela.tune.devCommands 1")
+    dev("state")
+    dev("route", TO)
+    time.sleep(15)
+    shot("vela-route")
+    for _ in range(6):
+        if "ok: starting" in dev("start"):
+            break
+        time.sleep(5)
+    for i in range(30):
+        adb("emu", "geo", "fix", str(FROM[1] + i * .0002), str(FROM[0] - i * .0002))
+        time.sleep(1)
+    dev("state")
+    shot("vela-drive")
+    dev("end")
+    time.sleep(3)
+    said = dev("trip")
+    path = re.search(r"/storage/\S+\.csv", said)
+    assert path, said
+    print(sh(f"head -c 700 {path.group(0)}"))
+    sh(f"rm {path.group(0)}; setprop debug.vela.tune.devCommands 0")
+
+
+def brought_over():
+    """The app fetches the drive through Shizuku and the hub knows its name"""
+    was = suggestions()
+    menu("Timeline recording")
+    tap(scroll_to("Vela Maps: where my drives went"), 3)
+    if there("Allow all the time"):
+        tap(wait("Allow all the time"), 3)
+    tap(scroll_to("Also the way there"), 2)
+    tap(scroll_to("Look for drives now"), 9)
+    shot("brought-over-first")
+    if suggestions() == was and there("Look for drives now"):
+        tap(scroll_to("Look for drives now"), 9)
+    assert sh("getprop debug.vela.tune.devCommands").strip() == "0", "Vela's switch is still on"
+    left = sh("ls /storage/emulated/0/Android/data/app.vela/files/dev", check=False)
+    assert ".csv" not in left, left
+    assert suggestions() == was + 1, suggestions()
+    n = hub("GET", "/api/timeline/names?lat=37.7597&lon=-122.4270", cookie=phone.web)[0]["names"]
+    print("the hub's names near there:", n)
+    days = hub("GET", "/api/timeline/month?month=" + time.strftime("%Y-%m") + "&tz=UTC", cookie=phone.web)[0]["days"]
+    assert sum(days.values()) >= 2, days
+
+
+phone.ready()
+hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
+for f in (installed, phone.clipboard_sync, shared_text, shizuku_runs, vela_drives, brought_over):
+    step(f)
+phone.finish()
