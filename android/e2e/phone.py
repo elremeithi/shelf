@@ -64,11 +64,25 @@ def match(n, what, cls=None):
 def wait(what, t=40, cls=None, ours=True):
     """The first thing on the screen whose text or description is `what`; with ours=False not one of the app's own."""
     end = time.time() + t
+    empty = None
     while True:
         nodes = screen()
         for n in nodes:
             if match(n, what, cls) and (ours or n.pkg != APP):
                 return n
+        # Now and then Android has no text of a web page that is there for the eye. Said in the log, with a
+        # picture, and then the app is left and opened again, once. A page that's really empty still fails.
+        if nodes and nodes[-1].cls == "WebView" and nodes[-1].pkg == APP:
+            if empty is None:
+                empty = time.time()
+            elif empty and time.time() - empty > 15:
+                print(f"NOTE no text of the page for 15 s, looking for {what!r}: see the picture", flush=True)
+                shot("no-text")
+                empty, end = 0, end + 25
+                key("KEYCODE_HOME", 2)
+                launch()
+        elif empty:
+            empty = None
         if time.time() > end:
             raise RuntimeError(f"{what!r} isn't on the screen, which has: " + "; ".join(dict.fromkeys(n.text or n.desc for n in nodes if n.text or n.desc))[:900])
         time.sleep(1)
