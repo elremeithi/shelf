@@ -1,4 +1,4 @@
-# Publishes "S71 Hub for Android <versionName>" (tag android-v<versionName>) whenever main has an
+# Publishes "RaidPilot for Android <versionName>" (tag android-v<versionName>) whenever main has an
 # Android versionName with no release yet: bump versionCode and versionName in
 # android/app/build.gradle and push. The file is still shelf-android-*.apk, the name the hub
 # looks for. Run it by hand too: Actions -> android -> Run workflow.
@@ -65,6 +65,6 @@ jobs:
           {
             echo "Install \`$APK\` on the phone (allow installing from your browser or file manager)."
             echo
-            echo "It is the Shelf app under a new name: it installs over Shelf 1.x and keeps its settings. The hub's pages ask you to sign in once."
+            echo "It is the S71 Hub app (and Shelf before that) under a new name: it installs as an update and keeps its settings, sign-ins, widgets and shortcuts. Coming from Shelf 1.x, the hub's pages ask you to sign in once."
           } > notes.md
-          gh release create "android-v$V" "$APK" SHA256SUMS --target "$GITHUB_SHA" --title "S71 Hub for Android $V" --notes-file notes.md
+          gh release create "android-v$V" "$APK" SHA256SUMS --target "$GITHUB_SHA" --title "RaidPilot for Android $V" --notes-file notes.md

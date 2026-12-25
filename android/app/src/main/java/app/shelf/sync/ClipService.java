@@ -137,7 +137,7 @@ public class ClipService extends Service {
                     return;
                 }
                 post(CH_ITEMS, 7102, new Notification.Builder(this, CH_ITEMS).setSmallIcon(R.drawable.ic_clip)
-                        .setContentTitle("Clipboard sync stopped").setContentText("This phone was signed out of the hub. Open S71 Hub to sign in again, under Clipboard sync.")
+                        .setContentTitle("Clipboard sync stopped").setContentText("This phone was signed out of the hub. Open RaidPilot to sign in again, under Clipboard sync.")
                         .setContentIntent(PendingIntent.getActivity(this, 1, new Intent(this, ClipActivity.class), PendingIntent.FLAG_IMMUTABLE))
                         .setAutoCancel(true).build());
                 stopSelf();
@@ -294,7 +294,7 @@ public class ClipService extends Service {
 
     static void setClip(Context c, String text, boolean sensitive) {
         ClipboardManager cm = c.getSystemService(ClipboardManager.class);
-        ClipData cd = ClipData.newPlainText(sensitive ? "One-time code" : "From S71 Hub", text);
+        ClipData cd = ClipData.newPlainText(sensitive ? "One-time code" : "From RaidPilot", text);
         if (sensitive) { // keeps the code out of the clipboard preview and keyboard suggestions
             PersistableBundle extras = new PersistableBundle();
             extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
@@ -310,7 +310,7 @@ public class ClipService extends Service {
         ClipboardManager cm = c.getSystemService(ClipboardManager.class);
         applied = "image:" + id;
         ClipWatch.appliedAt = android.os.SystemClock.elapsedRealtime();
-        cm.setPrimaryClip(ClipData.newUri(c.getContentResolver(), "Picture from S71 Hub", u));
+        cm.setPrimaryClip(ClipData.newUri(c.getContentResolver(), "Picture from RaidPilot", u));
     }
 
     static void channels(Context c) {

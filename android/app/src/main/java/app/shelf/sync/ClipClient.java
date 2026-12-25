@@ -20,7 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The phone's side of the S71 Hub's clipboard sync: its own sign-in to the hub (a token the
+ * The phone's side of the hub's clipboard sync: its own sign-in to the hub (a token the
  * hub lists under Settings → Signed-in devices), sending, and the hub's live stream.
  */
 final class ClipClient {
@@ -104,11 +104,11 @@ final class ClipClient {
             JSONObject out = json(con, st);
             if (st != 200) {
                 if (out.optBoolean("needCode")) throw new NeedCode("Enter the code from your authenticator app");
-                if (st == 404) throw new IOException("This address is not an S71 Hub, or the hub is too old for clipboard sync");
+                if (st == 404) throw new IOException("This address is not a RaidPilot hub, or the hub is too old for clipboard sync");
                 throw new IOException(out.optString("error", "The hub answered HTTP " + st));
             }
             String tok = out.optString("token");
-            if (tok.length() != 64) throw new IOException("This address is not an S71 Hub");
+            if (tok.length() != 64) throw new IOException("This address is not a RaidPilot hub");
             return tok;
         } catch (IOException e) {
             throw e;

@@ -69,7 +69,7 @@ final class WebSave {
                         String d = j.optString("data"), type = d.replaceFirst("^data:([^;,]*)(?s:.*)$", "$1");
                         if (!d.startsWith("data:")) throw new IOException(j.optString("error", "the page didn't hand it over"));
                         String name = j.optString("name"), ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
-                        if (name.isEmpty()) name = "S71 Hub file" + (ext == null ? "" : "." + ext);
+                        if (name.isEmpty()) name = "RaidPilot file" + (ext == null ? "" : "." + ext);
                         name = HubUrl.fileName(name);
                         write(a, name, type, Base64.decode(d.substring(d.indexOf(',') + 1), Base64.DEFAULT));
                         said = "Saved to Downloads: " + name;

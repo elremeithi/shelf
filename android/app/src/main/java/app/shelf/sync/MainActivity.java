@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
             app = pi.versionName;
             build = android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : versionCodeOld(pi);
         } catch (Exception ignored) {}
-        String appLine = "S71 Hub app " + app + " · build " + build;
+        String appLine = "RaidPilot app " + app + " · build " + build;
         TextView versions = Ui.text(this, appLine, 12, R.color.dim, false);
         versions.setGravity(Gravity.CENTER_HORIZONTAL);
         Ui.add(page, versions, 28);

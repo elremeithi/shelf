@@ -58,7 +58,7 @@ public class ClipActions extends BroadcastReceiver {
                     msg = Build.VERSION.SDK_INT < 33 ? "Picture copied" : null;
                 } else {
                     saveToPictures(c, f);
-                    msg = "Saved to Pictures/S71 Hub";
+                    msg = "Saved to Pictures/RaidPilot";
                 }
                 c.getSystemService(NotificationManager.class).cancel(ClipService.notifyId(id));
             } catch (Exception e) {
@@ -70,14 +70,14 @@ public class ClipActions extends BroadcastReceiver {
         });
     }
 
-    /** Saves a picture to Pictures/S71 Hub (Android 10 and later, no permission needed). */
+    /** Saves a picture to Pictures/RaidPilot (Android 10 and later, no permission needed). */
     static void saveToPictures(Context c, File f) throws Exception {
         if (Build.VERSION.SDK_INT < 29) throw new Exception("saving needs Android 10 or later");
         String type = ClipImages.type(f);
         ContentValues v = new ContentValues();
         v.put(MediaStore.Images.Media.DISPLAY_NAME, "clipboard-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(new java.util.Date()) + ClipImages.extension(type));
         v.put(MediaStore.Images.Media.MIME_TYPE, type);
-        v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/S71 Hub");
+        v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/RaidPilot");
         ContentResolver cr = c.getContentResolver();
         Uri u = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
         if (u == null) throw new Exception("no room in Pictures");

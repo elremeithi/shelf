@@ -25,7 +25,7 @@ public class HubActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         boolean set = !Hub.addresses(this).isEmpty();
-        setTitle(set ? "Hub addresses" : "Connect to your S71 Hub");
+        setTitle(set ? "Hub addresses" : "Connect to RaidPilot");
         LinearLayout page = Ui.page(this);
         Ui.add(page, Ui.text(this, "The address you open the hub with in a browser. You sign in on its own page next.", 15, R.color.dim, false), 8);
         usual = field("https://hub.example.com", Hub.usual(this));

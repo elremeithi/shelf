@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <!-- Clipboard sync with the S71 Hub: a lasting connection so copies and codes arrive at once. -->
+    <!-- Clipboard sync with RaidPilot: a lasting connection so copies and codes arrive at once. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -110,7 +110,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sync" />
         </receiver>
 
-        <!-- Clipboard sync with the S71 Hub. -->
+        <!-- Clipboard sync with RaidPilot. -->
         <activity android:name=".PromptActivity" android:label="Hub prompt" android:launchMode="singleTop"
             android:excludeFromRecents="true" android:taskAffinity="app.shelf.sync.prompt" />
         <receiver android:name=".PromptReceiver" android:exported="false" />
@@ -121,7 +121,7 @@
         <activity
             android:name=".ClipSendActivity"
             android:exported="true"
-            android:label="S71 Hub"
+            android:label="RaidPilot"
             android:theme="@style/Invisible"
             android:excludeFromRecents="true"
             android:taskAffinity=""
@@ -161,7 +161,7 @@
         <service
             android:name=".CodeListener"
             android:exported="true"
-            android:label="S71 Hub: send one-time codes to your PC"
+            android:label="RaidPilot: send one-time codes to your PC"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

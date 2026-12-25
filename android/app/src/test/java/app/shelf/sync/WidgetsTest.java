@@ -88,7 +88,7 @@ public class WidgetsTest {
         figures(now, "out", "{server:{level:'ok',text:'All systems normal'}}");
         assertEquals("Tap to sign in to your hub", text(show(Widgets.server(c, false)), R.id.foot));
         figures(now, "old", "{}");
-        assertEquals("Update the S71 Hub container to see this", text(show(Widgets.pihole(c)), R.id.foot));
+        assertEquals("Update the hub container to see this", text(show(Widgets.pihole(c)), R.id.foot));
         figures(now, "away", "{}");
         assertEquals("Your hub isn't answering", text(show(Widgets.pihole(c)), R.id.foot));
         assertEquals("Try again", text(show(Widgets.pihole(c)), R.id.act));

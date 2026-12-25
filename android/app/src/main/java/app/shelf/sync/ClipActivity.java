@@ -29,7 +29,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Clipboard sync with the S71 Hub: sign-in, this phone's choices, and recent items. */
+/** Clipboard sync with RaidPilot: sign-in, this phone's choices, and recent items. */
 public class ClipActivity extends Activity {
     private LinearLayout page;
     private TextView status;
@@ -100,7 +100,7 @@ public class ClipActivity extends Activity {
             boolean overlay = ClipWatch.grantOverlay(this);
             runOnUiThread(() -> {
                 if (overlay) { instantOn(); return; }
-                Toast.makeText(this, "Allow \"Display over other apps\" for S71 Hub, then come back", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Allow \"Display over other apps\" for RaidPilot, then come back", Toast.LENGTH_LONG).show();
                 ClipClient.sp(this).edit().putBoolean("instant", true).apply();
                 startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
             });
@@ -153,8 +153,8 @@ public class ClipActivity extends Activity {
         if (s != null) pass.setText(s.pass); // Shelf through the hub signs in with the same user
         EditText code = Ui.input(this, "Code from your authenticator app", InputType.TYPE_CLASS_NUMBER);
         EditText device = Ui.input(this, "Show this phone as");
-        device.setText(ClipClient.sp(this).getString("device", Build.MANUFACTURER.substring(0, 1).toUpperCase() + Build.MANUFACTURER.substring(1) + " " + Build.MODEL + " (S71 Hub app)"));
-        Ui.add(page, Ui.text(this, "S71 Hub address", 13, R.color.dim, true), 20);
+        device.setText(ClipClient.sp(this).getString("device", Build.MANUFACTURER.substring(0, 1).toUpperCase() + Build.MANUFACTURER.substring(1) + " " + Build.MODEL + " (RaidPilot app)"));
+        Ui.add(page, Ui.text(this, "RaidPilot address", 13, R.color.dim, true), 20);
         Ui.add(page, hub, 6);
         Ui.add(page, Ui.text(this, "Hub sign-in", 13, R.color.dim, true), 18);
         Ui.add(page, user, 6);
@@ -263,7 +263,7 @@ public class ClipActivity extends Activity {
         }
         if (ClipClient.sendCodes(this) && !listen) {
             LinearLayout warn = Ui.card(this);
-            warn.addView(Ui.text(this, "To send codes from app alerts (banks, sign-in apps) and from messaging apps, allow notification access for S71 Hub. On Android 13 and later, for an app not installed from the Play Store, first open this app's App info, tap ⋮ and \"Allow restricted settings\".", 14, R.color.text, false));
+            warn.addView(Ui.text(this, "To send codes from app alerts (banks, sign-in apps) and from messaging apps, allow notification access for RaidPilot. On Android 13 and later, for an app not installed from the Play Store, first open this app's App info, tap ⋮ and \"Allow restricted settings\".", 14, R.color.text, false));
             Button allow = Ui.button(this, "Allow notification access", true);
             allow.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
             Ui.add(warn, allow, 10);
@@ -415,7 +415,7 @@ public class ClipActivity extends Activity {
                 save.setOnClickListener(v -> Ui.IO.execute(() -> {
                     try {
                         ClipActions.saveToPictures(this, ClipImages.fetch(this, id));
-                        runOnUiThread(() -> toast("Saved to Pictures/S71 Hub"));
+                        runOnUiThread(() -> toast("Saved to Pictures/RaidPilot"));
                     } catch (Exception e) { runOnUiThread(() -> toast(e.getMessage())); }
                 }));
                 acts.addView(save, Ui.weight(this, 8));

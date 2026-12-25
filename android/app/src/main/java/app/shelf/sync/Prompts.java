@@ -25,7 +25,7 @@ final class Prompts {
 
     static void channel(Context c) {
         NotificationChannel ch = new NotificationChannel(CH, "Hub prompts", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("New sign-ins and ransomware alerts from the S71 Hub, with That was me, Block and Panic");
+        ch.setDescription("New sign-ins and ransomware alerts from RaidPilot, with That was me, Block and Panic");
         ch.enableVibration(true);
         c.getSystemService(NotificationManager.class).createNotificationChannel(ch);
     }

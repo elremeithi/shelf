@@ -49,7 +49,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The S71 Hub app: the hub's menu at the left, and its pages and apps as sections that stay as
+ * The RaidPilot app: the hub's menu at the left, and its pages and apps as sections that stay as
  * they are while you use another. The hub's own pages share one web view; every app has its own.
  *
  * The web views sign in to the hub the way any browser does, on its sign-in page. The phone's
@@ -226,7 +226,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         LinearLayout bar = Ui.row(this);
         bar.setBackgroundColor(getColor(R.color.pane));
         bar.addView(tool(R.drawable.hub_menu, "Menu", v -> drawer.open()));
-        title = Ui.text(this, "S71 Hub", 17, R.color.text, true);
+        title = Ui.text(this, "RaidPilot", 17, R.color.text, true);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setPadding(Ui.dp(this, 4), 0, 0, 0);
@@ -373,7 +373,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     }
 
     String name(String key) {
-        if (key.isEmpty()) return "S71 Hub";
+        if (key.isEmpty()) return "RaidPilot";
         HubWeb w = webs.get(key.startsWith("#/") ? "hub" : key);
         if (key.startsWith("srv:")) for (Prefs.Server s : Prefs.servers(this)) if (key.equals("srv:" + s.id)) return s.label();
         Hub.Item it = item(key);
@@ -383,8 +383,9 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
             return t == null || t.isEmpty() ? "New window" : t;
         }
         if (signedOut) return "Sign in";
-        String t = w.getTitle() == null || w.at().isEmpty() ? "" : w.getTitle(); // "Settings · S71 Hub"
-        return t.endsWith(" · S71 Hub") ? t.substring(0, t.length() - 10) : "S71 Hub";
+        String t = w.getTitle() == null || w.at().isEmpty() ? "" : w.getTitle(); // "Settings · RaidPilot"
+        for (String hub : new String[]{" · RaidPilot", " · S71 Hub"}) if (t.endsWith(hub)) return t.substring(0, t.length() - hub.length()); // the second is a hub from before December 2026
+        return "RaidPilot";
     }
 
     /** The windows that pages opened, for the menu. */
@@ -514,7 +515,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         else back();
     }
 
-    /** Back inside the page first, then to the section before, then Home, then out of the app. */
+    /** Back inside the page first, then to the section before, then Dashboard, then out of the app. */
     private void back() {
         HubWeb w = webs.get(cur);
         if (w != null && w.error.isEmpty() && w.canGoBack() && w.index() > Math.max(0, w.entry)) { w.goBack(); return; }

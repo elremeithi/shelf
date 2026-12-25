@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Uses the app on a real Android (an emulator) against a real hub, the way a person would.
 
-  phone.py <the version before> <this version> <folder for the pictures>
+  phone.py <the last 1.x> <the published 2.x> <this version> <folder for the pictures>
 
-Both APKs must be debug builds signed with the same key, or the update is refused. The hub runs
+The APKs must be debug builds signed with the same key, or the update is refused. The hub runs
 on this computer at port 8080 (HUB_PASSWORD), which the emulator reaches as 10.0.2.2. Every step
 is tried even when one before it failed, and each leaves a picture. Only adb and Python are needed.
 """
 import json, os, re, subprocess, sys, time, traceback, urllib.request
 import xml.etree.ElementTree as ET
 
-OLD, NEW, SHOTS = sys.argv[1:4]
+OLD, MID, NEW, SHOTS = sys.argv[1:5]
 APP, HUB, SEEN, PASS = "app.shelf.sync", "http://127.0.0.1:8080", "http://10.0.2.2:8080", os.environ["HUB_PASSWORD"]
 PIN = "1111"
 BAD = re.compile(r"Can't open|didn't open|isn't answering|certificate isn't valid|keeps closing|has stopped|isn't responding", re.I)
@@ -49,7 +49,7 @@ def screen():
         m = re.search(r"<\?xml.*</hierarchy>", out, re.S)
         if m:
             nodes = [n for n in map(Node, ET.fromstring(m.group(0)).iter("node")) if n.seen]
-            if any(re.match("Allow S71 Hub to send you notifications", n.text) for n in nodes):  # Android's own question
+            if any(re.match("Allow RaidPilot to send you notifications", n.text) for n in nodes):  # Android's own question
                 tap(next(n for n in nodes if n.text == "Allow"))
                 continue
             return nodes
@@ -260,8 +260,8 @@ def old_version_set_up():
 
 
 def update():
-    """Version 2.0 installs over it, keeps the server and opens the hub's sign-in"""
-    adb("install", "-r", "-g", NEW, timeout=180)
+    """The published 2.x installs over it, keeps the server and opens the hub's sign-in"""
+    adb("install", "-r", "-g", MID, timeout=180)
     assert "versionName=2" in sh(f"dumpsys package {APP} | grep versionName")
     now = saved()
     assert [(s["id"], s["url"], s["user"], s["pass"]) for s in now] == [(s["id"], s["url"], s["user"], s["pass"]) for s in before], (now, before)
@@ -283,16 +283,25 @@ def sign_in():
     write(f[0], "admin")
     write([n for n in screen() if n.cls == "EditText"][1], PASS)
     tap(wait("Sign in", cls="Button"), 5)
-    expect_title("Home", 40)
+    expect_title("Dashboard", 40)
     fine()
-    mine = [s for s in hub("GET", "/api/sessions", cookie=web)[0]["sessions"] if "S71 Hub app" in s.get("device", "")]
+    mine = [s for s in hub("GET", "/api/sessions", cookie=web)[0]["sessions"] if "RaidPilot app" in s.get("device", "")]
     assert mine, "it isn't in the hub's list of signed-in devices"
+
+
+def this_version():
+    """This version installs over that one, under its new name and still signed in"""
+    adb("install", "-r", "-g", NEW, timeout=180)
+    launch()
+    expect_title("Dashboard", 40)
+    assert saved()[0]["url"] == before[0]["url"], saved()
+    fine()
 
 
 def the_menu():
     """The menu has the hub's apps and the phone's own parts"""
     tap(wait("Menu", cls="ImageView"), 2)
-    for want in ("Home", "Clipboard", "Shelf", "Flowchat", "Podcasts"):
+    for want in ("Dashboard", "Clipboard", "Shelf", "Flowchat", "Podcasts"):
         scroll_to(want)
 
 
@@ -302,7 +311,7 @@ def the_menu_further_down():
         scroll_to(want)
     shot("menu-further-down")
     key("KEYCODE_BACK")
-    expect_title("Home")
+    expect_title("Dashboard")
 
 
 def shelf():
@@ -323,7 +332,7 @@ def flowchat():
 
 
 def back():
-    """Back goes to the app before, then Home, and then leaves"""
+    """Back goes to the app before, then Dashboard, and then leaves"""
     for _ in range(4):
         key("KEYCODE_BACK")
         if title() == "Shelf":
@@ -331,16 +340,16 @@ def back():
     expect_title("Shelf")
     for _ in range(4):
         key("KEYCODE_BACK")
-        if title() == "Home":
+        if title() == "Dashboard":
             break
-    expect_title("Home")
+    expect_title("Dashboard")
 
 
 def turned():
     """The phone on its side"""
     sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
     time.sleep(4)
-    expect_title("Home")
+    expect_title("Dashboard")
     fine()
 
 
@@ -348,7 +357,7 @@ def upright():
     """... and upright again"""
     sh("settings put system user_rotation 0")
     time.sleep(3)
-    expect_title("Home")
+    expect_title("Dashboard")
 
 
 def settings_page():
@@ -419,7 +428,7 @@ def clipboard_sync():
     assert any(n.password for n in screen()), "the password can be read"
     go = scroll_to("Sign in")
     tap(go, 6)
-    assert any("S71 Hub app" in s.get("device", "") and s.get("app") for s in hub("GET", "/api/sessions", cookie=web)[0]["sessions"]), "the phone isn't in the hub's list as an app"
+    assert any("RaidPilot app" in s.get("device", "") and s.get("app") for s in hub("GET", "/api/sessions", cookie=web)[0]["sessions"]), "the phone isn't in the hub's list as an app"
     key("KEYCODE_BACK")
 
 
@@ -561,7 +570,7 @@ def approve():
     shot("approve-prompt")
     sh(f"input text {PIN}")
     key("KEYCODE_ENTER", 8)
-    expect_title("Home", 40)
+    expect_title("Dashboard", 40)
     fine()
 
 
@@ -600,7 +609,7 @@ def fresh():
     sh(f"pm clear {APP}")
     launch()
     wait("Connect", cls="Button")
-    form("The address you open", "Connect to your S71 Hub")
+    form("The address you open", "Connect to RaidPilot")
     write([n for n in screen() if n.cls == "EditText"][0], SEEN)
     tap(wait("Connect", cls="Button"), 6)
     wait("Use your password|Username", 60)
@@ -622,10 +631,10 @@ key("KEYCODE_HOME")
 adb("logcat", "-c", check=False)
 adb("logcat", "-b", "crash", "-c", check=False)
 print("Android", sh("getprop ro.build.version.release").strip(), "WebView", re.sub(r"\s+", " ", sh("dumpsys webviewupdate | grep 'Current WebView'", check=False)))
-for f in (old_version_set_up, update, not_yet, sign_in, the_menu, the_menu_further_down, shelf, flowchat, back, turned, upright, settings_page, pc_tools,
+for f in (old_version_set_up, update, not_yet, sign_in, this_version, the_menu, the_menu_further_down, shelf, flowchat, back, turned, upright, settings_page, pc_tools,
           download, came_back, offline, clipboard_sync, copied, shortcuts, widgets, widget_taps, widget_figures, unlock_key, approve, dark_and_large, fresh, keyboard):
     step(f)
-    if f in (old_version_set_up, update, sign_in) and results[-1][1]:
+    if f in (old_version_set_up, update, sign_in, this_version) and results[-1][1]:
         break  # nothing after it can work
 bad = [r for r in results if r[1]]
 print(f"\n{len(results) - len(bad)} of {len(results)} steps passed")

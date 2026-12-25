@@ -101,7 +101,7 @@ final class Hub {
             InputStream in = st >= 400 ? con.getErrorStream() : con.getInputStream();
             JSONObject out;
             try { out = new JSONObject(in == null ? "{}" : new String(ClipClient.readAll(in, 4 << 20), StandardCharsets.UTF_8)); }
-            catch (org.json.JSONException e) { throw st == 404 ? new Missing("This address is not an S71 Hub, or the hub is too old for this app") : new IOException("This address is not an S71 Hub"); }
+            catch (org.json.JSONException e) { throw st == 404 ? new Missing("This address is not a RaidPilot hub, or the hub is too old for this app") : new IOException("This address is not a RaidPilot hub"); }
             if (st != 200) throw new IOException(out.optString("error", "The hub answered HTTP " + st));
             return out;
         } finally {
@@ -109,9 +109,9 @@ final class Hub {
         }
     }
 
-    /** Checks that an S71 Hub answers at this address. */
+    /** Checks that the hub answers at this address. */
     static void check(String base) throws IOException {
-        if (!call(base, "GET", "/api/config", null).has("ways")) throw new IOException("This address is not an S71 Hub, or the hub is too old for this app");
+        if (!call(base, "GET", "/api/config", null).has("ways")) throw new IOException("This address is not a RaidPilot hub, or the hub is too old for this app");
     }
 
     /** Signs the web view out: on the hub, then here. */

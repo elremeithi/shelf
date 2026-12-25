@@ -7,7 +7,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Spots one-time codes the same way the S71 Hub does (hub/clip.go, detectOTP), so only
+ * Spots one-time codes the same way the hub does (hub/clip.go, detectOTP), so only
  * notifications that carry a code ever leave the phone.
  */
 final class Otp {

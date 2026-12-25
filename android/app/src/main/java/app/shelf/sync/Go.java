@@ -42,7 +42,7 @@ final class Go {
         List<Hub.Item> menu = Hub.menu(c);
         for (Hub.Item it : menu) out.add(new Target(it.key(), it.name, Hub.icon(c, it.id), Kind.APP));
         if (hub) {
-            out.add(new Target("#/home", "Home", R.drawable.hub_home, Kind.PAGE));
+            out.add(new Target("#/home", "Dashboard", R.drawable.hub_home, Kind.PAGE));
             out.add(new Target("#/clipboard", "Clipboard", R.drawable.hub_clip, Kind.PAGE));
             if (Hub.me(c).optBoolean("assistant")) out.add(new Target("#/assistant", "Assistant", R.drawable.hub_ai, Kind.PAGE));
             out.add(new Target("#/server", "Server", R.drawable.hub_power, Kind.PAGE));

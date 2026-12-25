@@ -118,10 +118,10 @@ final class Drawer extends FrameLayout {
         head();
         List<Hub.Item> menu = Hub.menu(a);
         boolean hub = !a.base.isEmpty(), in = hub && !a.signedOut;
-        if (!hub) row(R.drawable.hub_link, "Connect to your S71 Hub", null, () -> a.startActivity(new Intent(a, HubActivity.class)));
+        if (!hub) row(R.drawable.hub_link, "Connect to RaidPilot", null, () -> a.startActivity(new Intent(a, HubActivity.class)));
         if (hub && !in) row(R.drawable.hub_key, "Sign in", "#/home", () -> a.open("#/home", true));
         if (in) {
-            page(R.drawable.hub_home, "Home", "#/home");
+            page(R.drawable.hub_home, "Dashboard", "#/home");
             page(R.drawable.hub_clip, "Clipboard", "#/clipboard");
             if (Hub.me(a).optBoolean("assistant")) page(R.drawable.hub_ai, "Assistant", "#/assistant");
             if (!menu.isEmpty()) {
@@ -168,7 +168,7 @@ final class Drawer extends FrameLayout {
             page(R.drawable.hub_settings, "Settings", "#/settings");
             row(R.drawable.hub_out, "Sign out", null, a::confirmSignOut);
         }
-        TextView v = Ui.text(a, "S71 Hub app " + a.version(), 12, R.color.dim, false);
+        TextView v = Ui.text(a, "RaidPilot app " + a.version(), 12, R.color.dim, false);
         v.setPadding(Ui.dp(a, 12), Ui.dp(a, 14), 0, 0);
         list.addView(v);
     }
@@ -187,7 +187,7 @@ final class Drawer extends FrameLayout {
         LinearLayout t = Ui.column(a);
         t.setPadding(Ui.dp(a, 12), 0, 0, 0);
         String user = a.signedOut ? "" : Hub.me(a).optString("user");
-        t.addView(one(Ui.text(a, "S71 Hub", 16, R.color.text, true)));
+        t.addView(one(Ui.text(a, "RaidPilot", 16, R.color.text, true)));
         if (!a.base.isEmpty()) t.addView(one(Ui.text(a, (user.isEmpty() ? "" : user + " at ") + a.base.replaceFirst("^https?://", "") + "  ▾", 12, R.color.dim, false)));
         h.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         if (!a.base.isEmpty()) {

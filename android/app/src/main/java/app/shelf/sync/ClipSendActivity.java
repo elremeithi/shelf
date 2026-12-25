@@ -24,7 +24,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * A see-through screen that sends something on and closes: Share → "S71 Hub" (to the clipboard
+ * A see-through screen that sends something on and closes: Share → "RaidPilot" (to the clipboard
  * of your other devices, a Shelf folder, Flowchat or DialDeck), or the Quick Settings tile (whatever is on the
  * clipboard; Android lets only the app in front read it, so it reads once it has the focus).
  */
@@ -37,7 +37,7 @@ public class ClipSendActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         if (!ClipClient.signedIn(this)) {
-            Toast.makeText(this, "Sign in to the hub first: S71 Hub → menu → Clipboard sync", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Sign in to the hub first: RaidPilot → menu → Clipboard sync", Toast.LENGTH_LONG).show();
             startActivity(new Intent(this, ClipActivity.class));
             finish();
             return;
@@ -52,7 +52,7 @@ public class ClipSendActivity extends Activity {
         }
     }
 
-    // ---------------- Share → S71 Hub: four places it can go ----------------
+    // ---------------- Share → RaidPilot: four places it can go ----------------
 
     private String sType = "", sText, sSubject, sName;
     private Uri sUri;
@@ -118,7 +118,7 @@ public class ClipSendActivity extends Activity {
             });
         }
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(sUri != null ? "Share " + (sName == null ? "the file" : sName) : "Share to S71 Hub")
+                .setTitle(sUri != null ? "Share " + (sName == null ? "the file" : sName) : "Share to RaidPilot")
                 .setItems(labels.toArray(new String[0]), (d, i) -> acts.get(i).run())
                 .setNegativeButton("Cancel", (d, i) -> finish())
                 .setOnCancelListener(d -> finish())

@@ -42,9 +42,9 @@ Updates show up in the Docker tab like any other container. The **Auto Update Ap
 
 ## Android app
 
-`android/` holds the **S71 Hub** app (Android 8.0 and newer), called Shelf until version 1.12. It opens a whole [S71 Hub](https://github.com/elremeithi/s71-hub), or a Shelf server on its own, and pairs folders on the phone with folders on the server. It installs as an update over Shelf 1.x and keeps its settings.
+`android/` holds the **RaidPilot** app (Android 8.0 and newer), called Shelf until version 1.12 and S71 Hub in 2.0. It opens the whole hub, [RaidPilot](https://github.com/elremeithi/s71-hub), or a Shelf server on its own, and pairs folders on the phone with folders on the server. It installs as an update over both and keeps its settings.
 
-### With an S71 Hub
+### With RaidPilot
 
 1. Open the app. It uses the hub address that clipboard sync or your saved Shelf server has. On a new phone, type it. A second address, for home or a VPN, is optional.
 2. Sign in once on the hub's own page. A phone set up under **Unlock the server** can approve that right there with your fingerprint.
@@ -66,7 +66,7 @@ Updates show up in the Docker tab like any other container. The **Auto Update Ap
 
 Files on the server are never deleted by the app.
 
-### Clipboard sync with the S71 Hub
+### Clipboard sync with RaidPilot
 
 The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then sign in with your hub user; this phone gets its own sign-in, listed under the hub's Settings).
 
@@ -75,7 +75,7 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 - **To the PC:** Android lets apps read the clipboard only while they're open, so send with the **Send clipboard** tile in Quick Settings, Share → **Send to my PC** (text or a screenshot), or **Send my clipboard** in the app.
 - A quiet notification shows while the live connection runs. Allow the app to run in the background (the app offers it) so nothing arrives late.
 
-**Widgets and shortcuts** (menu → **Widgets and shortcuts**, or hold an empty spot on the home screen → Widgets → S71 Hub):
+**Widgets and shortcuts** (menu → **Widgets and shortcuts**, or hold an empty spot on the home screen → Widgets → RaidPilot):
 
 - **Hub apps**: the hub's apps, each with its icon. Hold the widget to choose which it shows; hub pages and the phone's own functions can be in it too.
 - **Server**: processor, memory and storage, containers, disk temperature, alerts and downloads. In one row it shows the main figures only.
@@ -98,7 +98,7 @@ For a release build, sign with your own key; it must stay the same for every upd
 SHELF_KEYSTORE=/path/release.jks SHELF_KEYSTORE_PASSWORD=... ./gradlew assembleRelease
 ```
 
-GitHub runs every test when `android/` changes (`.github/workflows/android-test.yml`), and also uses the app in an emulator against a real hub, starting with an update from the published version (`android/e2e/phone.py`). To run the unit tests yourself, start Shelf, set `SHELF_TEST_URL`, `SHELF_TEST_DATA` (the folder it serves), `SHELF_TEST_USER` and `SHELF_TEST_PASS`, and run `./gradlew testDebugUnitTest`.
+GitHub runs every test when `android/` changes (`.github/workflows/android-test.yml`), and also uses the app in an emulator against a real hub, starting with updates from the last 1.x and the published 2.x (`android/e2e/phone.py`). To run the unit tests yourself, start Shelf, set `SHELF_TEST_URL`, `SHELF_TEST_DATA` (the folder it serves), `SHELF_TEST_USER` and `SHELF_TEST_PASS`, and run `./gradlew testDebugUnitTest`.
 
 ## Settings
 

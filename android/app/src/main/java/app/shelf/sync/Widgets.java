@@ -353,7 +353,7 @@ final class Widgets {
         if (Hub.addresses(c).isEmpty()) return "Tap to connect to your hub";
         String why = g.optString("why");
         if (why.equals("out")) return "Tap to sign in to your hub";
-        if (why.equals("old")) return "Update the S71 Hub container to see this";
+        if (why.equals("old")) return "Update the hub container to see this";
         if (part == null) return busy ? "Asking your hub" : why.equals("away") ? "Your hub isn't answering" : "Tap the button to ask your hub";
         String e = part.optString("error");
         return e.isEmpty() ? null : e.substring(0, 1).toUpperCase(Locale.ROOT) + e.substring(1);
