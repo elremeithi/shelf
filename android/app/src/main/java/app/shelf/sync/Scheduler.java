@@ -42,14 +42,17 @@ public final class Scheduler {
     }
 
     /** Runs one pair now (or every pair with id -1), on any network. */
-    public static void runNow(Context ctx, long pairId) {
+    public static void runNow(Context ctx, long pairId) { runNow(ctx, pairId, null); }
+
+    /** With the answer to "delete these too?": PASS_ALL or BRING_BACK. */
+    public static void runNow(Context ctx, long pairId, SyncEngine.Deletions answer) {
         OneTimeWorkRequest req = new OneTimeWorkRequest.Builder(SyncWorker.class)
                 .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                .setInputData(new Data.Builder().putLong("pair", pairId).putBoolean("manual", true).build())
+                .setInputData(new Data.Builder().putLong("pair", pairId).putBoolean("manual", true).putString("deletions", answer == null ? null : answer.name()).build())
                 .addTag("sync")
                 .build();
-        WorkManager.getInstance(ctx).enqueueUniqueWork("now-" + pairId, ExistingWorkPolicy.KEEP, req);
+        WorkManager.getInstance(ctx).enqueueUniqueWork("now-" + pairId, answer == null ? ExistingWorkPolicy.KEEP : ExistingWorkPolicy.APPEND_OR_REPLACE, req);
     }
 
     public static void stop(Context ctx, long pairId) {

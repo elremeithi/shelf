@@ -23,8 +23,14 @@ public class Db extends SQLiteOpenHelper implements StateStore {
         public long lastRun;
         public String lastResult = "";
         public boolean lastOk = true;
+        public int deletes = KEEP;          // what a two-way sync does with deleted files
+        public int heldPhone, heldServer;   // deletions that wait for an answer: gone from the phone, from the server
 
-        public String modeLabel() { return mode == SyncEngine.Mode.MOVE ? "Move to server" : "Two-way"; }
+        public static final int KEEP = 0, SETTLING = 1, PASS = 2;
+
+        public int held() { return heldPhone + heldServer; }
+
+        public String modeLabel() { return mode == SyncEngine.Mode.MOVE ? "Move to server" : deletes == KEEP ? "Two-way" : "Two-way, with deletions"; }
     }
 
     private static Db instance;
@@ -34,13 +40,13 @@ public class Db extends SQLiteOpenHelper implements StateStore {
         return instance;
     }
 
-    private Db(Context ctx) { super(ctx, "shelf.db", null, 2); }
+    private Db(Context ctx) { super(ctx, "shelf.db", null, 3); }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE pairs (id INTEGER PRIMARY KEY AUTOINCREMENT, local_uri TEXT, local_name TEXT, remote TEXT, mode TEXT," +
                 " interval INTEGER, wifi INTEGER, charging INTEGER, last_run INTEGER DEFAULT 0, last_result TEXT DEFAULT '', last_ok INTEGER DEFAULT 1," +
-                " server INTEGER DEFAULT 1)");
+                " server INTEGER DEFAULT 1, deletes INTEGER DEFAULT 0, held_phone INTEGER DEFAULT 0, held_server INTEGER DEFAULT 0)");
         db.execSQL("CREATE TABLE state (pair INTEGER, path TEXT, ls INTEGER, lm INTEGER, rs INTEGER, rm INTEGER, PRIMARY KEY (pair, path))");
     }
 
@@ -48,6 +54,8 @@ public class Db extends SQLiteOpenHelper implements StateStore {
     public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
         // 1.6: several servers. Existing sync folders belong to the first one (id 1).
         if (oldV < 2) db.execSQL("ALTER TABLE pairs ADD COLUMN server INTEGER DEFAULT 1");
+        // 2.6: deletions can be passed on. Existing sync folders go on leaving them alone.
+        if (oldV < 3) for (String c : new String[]{"deletes", "held_phone", "held_server"}) db.execSQL("ALTER TABLE pairs ADD COLUMN " + c + " INTEGER DEFAULT 0");
     }
 
     private static Pair read(Cursor c) {
@@ -64,10 +72,13 @@ public class Db extends SQLiteOpenHelper implements StateStore {
         p.lastResult = c.getString(9);
         p.lastOk = c.getInt(10) != 0;
         p.serverId = c.getLong(11);
+        p.deletes = c.getInt(12);
+        p.heldPhone = c.getInt(13);
+        p.heldServer = c.getInt(14);
         return p;
     }
 
-    private static final String COLS = "id, local_uri, local_name, remote, mode, interval, wifi, charging, last_run, last_result, last_ok, server";
+    private static final String COLS = "id, local_uri, local_name, remote, mode, interval, wifi, charging, last_run, last_result, last_ok, server, deletes, held_phone, held_server";
 
     public List<Pair> pairs() {
         List<Pair> out = new ArrayList<>();
@@ -93,6 +104,9 @@ public class Db extends SQLiteOpenHelper implements StateStore {
         v.put("wifi", p.wifiOnly ? 1 : 0);
         v.put("charging", p.chargingOnly ? 1 : 0);
         v.put("server", p.serverId);
+        v.put("deletes", p.deletes);
+        v.put("held_phone", p.heldPhone);
+        v.put("held_server", p.heldServer);
         SQLiteDatabase db = getWritableDatabase();
         if (p.id == 0) p.id = db.insert("pairs", null, v);
         else db.update("pairs", v, "id=?", new String[]{String.valueOf(p.id)});
@@ -105,6 +119,19 @@ public class Db extends SQLiteOpenHelper implements StateStore {
         v.put("last_result", result);
         v.put("last_ok", ok ? 1 : 0);
         getWritableDatabase().update("pairs", v, "id=?", new String[]{String.valueOf(id)});
+    }
+
+    /** What a sync found out about deletions. */
+    public void setDeletions(long id, boolean settled, int heldPhone, int heldServer) {
+        ContentValues v = new ContentValues();
+        v.put("held_phone", heldPhone);
+        v.put("held_server", heldServer);
+        getWritableDatabase().update("pairs", v, "id=?", new String[]{String.valueOf(id)});
+        if (!settled) return;
+        v.clear();
+        v.put("deletes", Pair.PASS);
+        // Only if it's still switched on.
+        getWritableDatabase().update("pairs", v, "id=? AND deletes=" + Pair.SETTLING, new String[]{String.valueOf(id)});
     }
 
     public void delete(long id) {

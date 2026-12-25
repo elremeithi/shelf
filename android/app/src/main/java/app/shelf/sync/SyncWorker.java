@@ -74,6 +74,11 @@ public class SyncWorker extends Worker {
             try {
                 SyncEngine.Result r = runPair(ctx, p);
                 boolean ok = r.fatal == null && r.failed == 0;
+                if (r.fatal == null && p.mode == SyncEngine.Mode.TWO_WAY) {
+                    Db.get(ctx).setDeletions(p.id, r.settled, r.heldPhone, r.heldServer);
+                    if (r.heldPhone + r.heldServer == 0) forgetHeld(ctx, p.id);
+                    else if (r.heldPhone != p.heldPhone || r.heldServer != p.heldServer) notifyHeld(ctx, p, r); // once, not every hour
+                }
                 Db.get(ctx).setResult(p.id, r.summary() + (r.errors.isEmpty() ? "" : "\n" + String.join("\n", r.errors.subList(0, Math.min(3, r.errors.size())))), ok);
                 if (!ok && !"Stopped".equals(r.fatal)) notifyResult(ctx, p, r);
                 if (r.fatal != null && !"Stopped".equals(r.fatal)) retry = true;
@@ -106,8 +111,43 @@ public class SyncWorker extends Worker {
                 progress(label, live.status, done, total);
             }
         };
-        return new SyncEngine(client, local, Db.get(ctx), l, () -> isStopped() || STOP.contains(p.id)).run(p.id, p.remotePath, p.mode);
+        return new SyncEngine(client, local, Db.get(ctx), l, () -> isStopped() || STOP.contains(p.id))
+                .deletions(deletions(p, getInputData().getString("deletions"))).run(p.id, p.remotePath, p.mode);
     }
+
+    static SyncEngine.Deletions deletions(Db.Pair p, String answer) {
+        if (p.deletes == Db.Pair.KEEP) return SyncEngine.Deletions.LEAVE;
+        if (p.deletes == Db.Pair.SETTLING) return SyncEngine.Deletions.SETTLE;
+        return answer == null ? SyncEngine.Deletions.PASS : SyncEngine.Deletions.valueOf(answer);
+    }
+
+    /** What is asked when many files are gone at once. */
+    static String heldText(int phone, int server) {
+        List<String> s = new ArrayList<>();
+        if (phone > 0) s.add(files(phone) + " gone from the phone but still on the server.");
+        if (server > 0) s.add(files(server) + " gone from the server but still on the phone.");
+        return String.join("\n", s);
+    }
+
+    private static String files(int n) { return n == 1 ? "1 file is" : n + " files are"; }
+
+    private static void notifyHeld(Context ctx, Db.Pair p, SyncEngine.Result r) {
+        channels(ctx);
+        String text = heldText(r.heldPhone, r.heldServer) + "\nNothing was deleted. Tap to choose.";
+        Notification n = new Notification.Builder(ctx, CH_RESULT)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle("Delete these too? " + p.localName)
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setAutoCancel(true)
+                .setContentIntent(openApp(ctx))
+                .build();
+        try { ctx.getSystemService(NotificationManager.class).notify(HELD, (int) p.id, n); } catch (SecurityException ignored) {}
+    }
+
+    private static final String HELD = "deletions";
+
+    static void forgetHeld(Context ctx, long id) { ctx.getSystemService(NotificationManager.class).cancel(HELD, (int) id); }
 
     private void progress(String title, String text, long done, long total) {
         long now = System.currentTimeMillis();

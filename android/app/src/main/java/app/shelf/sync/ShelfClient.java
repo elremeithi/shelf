@@ -48,8 +48,10 @@ public class ShelfClient {
 
     public static class Tree {
         public boolean exists, writable;
+        /** Nothing in it was unreadable; deletions go to a trash; the pictures of notes are in it. Servers before 26 December 2026 say none of them. */
+        public boolean whole, trash, pictures;
         public final Map<String, long[]> files = new LinkedHashMap<>(); // path -> {size, mtime}
-        public final List<String> dirs = new ArrayList<>();
+        public final java.util.Set<String> dirs = new java.util.HashSet<>();
     }
 
     public static class UploadResult {
@@ -220,8 +222,11 @@ public class ShelfClient {
     }
 
     public Tree tree(String path) throws IOException {
-        JSONObject j = get("/api/sync/tree?p=" + enc(path));
+        JSONObject j = get("/api/sync/tree?pictures=1&p=" + enc(path));
         Tree t = new Tree();
+        t.whole = j.optBoolean("whole");
+        t.trash = j.optBoolean("trash");
+        t.pictures = j.optBoolean("pictures");
         t.exists = j.optBoolean("exists");
         t.writable = j.optBoolean("writable", true);
         JSONArray f = j.optJSONArray("files");
@@ -236,6 +241,22 @@ public class ShelfClient {
 
     public String hash(String path) throws IOException {
         return get("/api/sync/hash?p=" + enc(path)).optString("sha256");
+    }
+
+    /**
+     * Moves a file to the server's trash, if it is still the one with this size and time. The folders
+     * around it that are gone on the phone go too, once nothing is left in them.
+     */
+    public boolean trash(String path, long size, long mtime, int folders) throws IOException {
+        JSONObject in = new JSONObject();
+        try { in.put("path", path).put("size", size).put("mtime", mtime).put("folders", folders); } catch (Exception ignored) {}
+        try {
+            postJson("/api/sync/delete", in);
+            return true;
+        } catch (ApiException e) {
+            if (e.status == 409) return false; // it changed there meanwhile: the next sync brings it
+            throw e;
+        }
     }
 
     public void mkdirs(String path) throws IOException {

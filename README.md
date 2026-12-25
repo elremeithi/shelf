@@ -58,7 +58,9 @@ Updates show up in the Docker tab like any other container. The **Auto Update Ap
 
 ### Sync folders
 
-- **Two-way**: new and changed files are copied both ways. Deleting a file on one side never deletes it on the other. When a phone edit replaces a server file, the old one is kept in the folder's hidden `.shelf-versions`; when both sides changed a file, both copies are kept.
+- **Two-way**: new and changed files are copied both ways. When a phone edit replaces a server file, the old one is kept in the folder's hidden `.shelf-versions`; when both sides changed a file, both copies are kept.
+- **Also pass on deletions** (two-way, off unless you switch it on in the folder's settings; app 2.6 and RaidPilot from 26 December 2026): a file deleted on one side goes on the other side too. On the server it goes to RaidPilot's trash, where it stays 30 days; on the phone it's gone for good. What is missing on one side on the day you switch it on stays as it is. A file that was changed on the other side since is kept and comes back. When more than 4 files and over a quarter of the folder are gone at once, or the folder is empty or missing, nothing is deleted until you answer: **Delete them too** or **Bring them back**. A server without a trash never deletes anything.
+- **Pictures of notes** come along: the hidden `.attachments.…` folders that Nextcloud and RaidPilot's notes keep beside a note. Other hidden files stay where they are. With this, a synced notes folder is complete for an editor on the phone, such as [Markor](https://github.com/gsantner/markor).
 - **Move to server**: frees space on the phone. Each file is uploaded, the server confirms it stored identical bytes (SHA-256), and only then is it removed from the phone. A different file already on the server under the same name is kept, and the phone's copy is stored beside it.
 - Any phone folder can go to any server folder; missing server folders are created.
 - Uploads are sent in 8 MB chunks and resume after a dropped connection; files appear on the server only once complete and checked.
@@ -66,7 +68,7 @@ Updates show up in the Docker tab like any other container. The **Auto Update Ap
 - Several servers: tap the server's name at the top of **Sync folders** to switch or add one. Each sync folder keeps syncing with the server it was set up on.
 - A Shelf server without a hub is in the menu too: the full web interface (gallery, player, uploads), already signed in.
 
-Files on the server are never deleted by the app.
+Without **Also pass on deletions**, the app never deletes a file on the server.
 
 ### Power saving
 
@@ -151,7 +153,7 @@ For a release build, sign with your own key; it must stay the same for every upd
 SHELF_KEYSTORE=/path/release.jks SHELF_KEYSTORE_PASSWORD=... ./gradlew assembleRelease
 ```
 
-GitHub runs every test when `android/` changes (`.github/workflows/android-test.yml`), and also uses the app in an emulator against a real hub, starting with updates from the last 1.x and the published 2.x (`android/e2e/phone.py`). `android/e2e/maps.py` drives a short way in the real Vela Maps and tries what the app does with the real Shizuku, and `android/e2e/tablet.py` opens Fastmail's sign-in page on a tablet. To run the unit tests yourself, start Shelf, set `SHELF_TEST_URL`, `SHELF_TEST_DATA` (the folder it serves), `SHELF_TEST_USER` and `SHELF_TEST_PASS`, and run `./gradlew testDebugUnitTest`.
+GitHub runs every test when `android/` changes (`.github/workflows/android-test.yml`), and also uses the app in an emulator against a real hub, starting with updates from the last 1.x and the published 2.x (`android/e2e/phone.py`). `android/e2e/maps.py` drives a short way in the real Vela Maps and tries what the app does with the real Shizuku, `android/e2e/tablet.py` opens Fastmail's sign-in page on a tablet, and `android/e2e/sync.py` pairs a folder and passes on deletions. These use the Shelf in RaidPilot's repository (`android/e2e/shelf.sh`). To run the unit tests yourself, start that Shelf, set `SHELF_TEST_URL`, `SHELF_TEST_DATA` (the folder it serves), `SHELF_TEST_USER` and `SHELF_TEST_PASS`, and run `./gradlew testDebugUnitTest`.
 
 ## Settings
 

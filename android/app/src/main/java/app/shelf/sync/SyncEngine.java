@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -15,14 +16,29 @@ import java.util.TreeSet;
  * those bytes (SHA-256), and only then is the phone copy deleted. Files that
  * are already on the server with identical content are just deleted locally.
  *
- * TWO_WAY: new and changed files go both ways. Nothing is ever deleted by a
- * sync, on either side: a file deleted on one side is left alone on the other.
+ * TWO_WAY: new and changed files go both ways. A file deleted on one side is
+ * left alone on the other, unless the folder passes on deletions (below).
  * The server never loses a version either: when a phone edit replaces a server
  * file, the old one is moved to the folder's hidden .shelf-versions, and when
  * both sides changed the same file, both versions are kept.
+ *
+ * Passing on deletions: only a file that both sides had after an earlier sync
+ * and that hasn't changed since on the side that still has it. A change wins
+ * over a deletion. On the server it goes to the trash, and without a trash there
+ * nothing is deleted at all. Nothing is deleted either when a list of files
+ * wasn't whole, and when many are gone at once, it asks first.
  */
 public class SyncEngine {
     public enum Mode { MOVE, TWO_WAY }
+
+    /** What a two-way sync does with a file that was deleted on one side. */
+    public enum Deletions {
+        LEAVE,      // nothing
+        SETTLE,     // just switched on: what is gone already stays as it is, from the next sync on they count
+        PASS,       // delete it on the other side, and ask when there are many
+        PASS_ALL,   // the answer was yes
+        BRING_BACK  // the answer was no: copy them back
+    }
 
     /** Files changed this recently may still be being written (a video recording, a download). */
     public static final long SETTLE_MS = 60_000;
@@ -34,7 +50,12 @@ public class SyncEngine {
     }
 
     public static class Result {
-        public int uploaded, downloaded, deletedLocal, conflicts, failed, skippedRecent;
+        public int uploaded, downloaded, deletedLocal, deletedServer, conflicts, failed, skippedRecent;
+        /** Deletions that wait for a yes: files gone from the phone, and from the server. */
+        public int heldPhone, heldServer;
+        /** Deletions.SETTLE went through every file. */
+        public boolean settled;
+        public String note;
         public long bytes;
         public final List<String> errors = new ArrayList<>();
         public String fatal;
@@ -45,10 +66,12 @@ public class SyncEngine {
             if (uploaded > 0) p.add(uploaded + " uploaded");
             if (downloaded > 0) p.add(downloaded + " downloaded");
             if (deletedLocal > 0) p.add(deletedLocal + " removed from phone");
+            if (deletedServer > 0) p.add(deletedServer + " moved to the server's trash");
             if (conflicts > 0) p.add(conflicts + " conflicts kept as copies");
             if (failed > 0) p.add(failed + " failed");
             if (skippedRecent > 0) p.add(skippedRecent + " still being written, next time");
-            return p.isEmpty() ? "Up to date" : String.join(", ", p);
+            if (heldPhone + heldServer > 0) p.add(heldPhone + heldServer + (heldPhone + heldServer == 1 ? " deletion waits" : " deletions wait") + " for your answer");
+            return (p.isEmpty() ? "Up to date" : String.join(", ", p)) + (note == null ? "" : ". " + note);
         }
     }
 
@@ -58,6 +81,7 @@ public class SyncEngine {
     private final Listener listener;
     private final ShelfClient.Cancel cancel;
     private final long now;
+    private Deletions deletions = Deletions.LEAVE;
     private Result res;
 
     public SyncEngine(ShelfClient client, LocalStore local, StateStore state, Listener listener, ShelfClient.Cancel cancel) {
@@ -73,22 +97,25 @@ public class SyncEngine {
         this.now = now;
     }
 
+    public SyncEngine deletions(Deletions d) { deletions = d; return this; }
+
     public Result run(long pairId, String remoteRoot, Mode mode) {
         res = new Result();
         String root = normalize(remoteRoot);
         try {
             status("Checking the server folder");
             ShelfClient.Tree tree = client.tree(root);
-            if (!tree.exists) {
+            boolean made = !tree.exists;
+            if (made) {
                 status("Creating " + root + " on the server");
                 client.mkdirs(root);
                 tree = client.tree(root);
             }
             if (mode == Mode.MOVE) move(root, tree);
             else {
-                int conflicts = twoWay(pairId, root, tree);
+                int conflicts = twoWay(pairId, root, tree, made);
                 // Conflict copies were created on the server; one more pass brings them to the phone.
-                if (conflicts > 0 && !cancelled()) twoWay(pairId, root, client.tree(root));
+                if (conflicts > 0 && !cancelled()) twoWay(pairId, root, client.tree(root), made);
             }
         } catch (IOException e) {
             res.fatal = cancelled() ? "Stopped" : message(e);
@@ -101,7 +128,7 @@ public class SyncEngine {
     private void move(String root, ShelfClient.Tree tree) throws IOException {
         if (!tree.writable) throw new IOException("Shelf cannot write to " + root + " on the server");
         status("Reading the phone folder");
-        Map<String, LocalStore.Item> files = local.list();
+        Map<String, LocalStore.Item> files = local.list(false);
         int i = 0, streak = 0;
         for (String p : new TreeSet<>(files.keySet())) {
             if (cancelled()) throw new IOException("Cancelled");
@@ -120,6 +147,7 @@ public class SyncEngine {
                     res.bytes += f.size;
                 }
                 // Only now, with the server's copy confirmed, does the phone copy go.
+                if (!local.unchanged(f)) { res.skippedRecent++; continue; }
                 local.delete(f);
                 res.deletedLocal++;
                 streak = 0;
@@ -132,10 +160,12 @@ public class SyncEngine {
 
     // ---- two-way -------------------------------------------------------------
 
-    private int twoWay(long pairId, String root, ShelfClient.Tree tree) throws IOException {
+    private int twoWay(long pairId, String root, ShelfClient.Tree tree, boolean made) throws IOException {
         status("Reading the phone folder");
-        Map<String, LocalStore.Item> files = local.list();
+        Map<String, LocalStore.Item> files = local.list(tree.pictures);
         Map<String, StateStore.Rec> prev = state.load(pairId);
+        Gone gone = gone(files, tree, prev, made);
+        Set<String> emptied = new TreeSet<>();
         Map<String, StateStore.Rec> next = new HashMap<>(prev);
         TreeSet<String> all = new TreeSet<>(files.keySet());
         all.addAll(tree.files.keySet());
@@ -176,8 +206,19 @@ public class SyncEngine {
                         next.put(p, rec(download(root, p, r), r[0], r[1]));
                     }
                 } else if (l != null) {
-                    // On the phone only. If it was synced before, the server copy was deleted there: leave it.
-                    if (was != null && same(l.size, l.mtime, was.localSize, was.localMtime)) continue;
+                    // On the phone only. If it was synced before, the server copy was deleted there.
+                    if (was != null && same(l.size, l.mtime, was.localSize, was.localMtime)) {
+                        if (was.remoteSize == StateStore.Rec.LEFT) continue;
+                        if (gone.settle) next.put(p, new StateStore.Rec(was.localSize, was.localMtime, StateStore.Rec.LEFT, 0));
+                        if (gone.passServer && local.unchanged(l) && goneOnServer(join(root, p))) {
+                            status("Deleted on the server, so on the phone too: " + p);
+                            local.delete(l);
+                            res.deletedLocal++;
+                            next.remove(p);
+                            for (String d = parent(p); !d.isEmpty(); d = parent(d)) if (!tree.dirs.contains(d)) emptied.add(d);
+                        }
+                        if (deletions != Deletions.BRING_BACK) continue;
+                    }
                     if (!tree.writable) continue;
                     status(i + " of " + all.size() + ": uploading " + p);
                     ShelfClient.UploadResult u = upload(root, p, l, null, "keep");
@@ -185,8 +226,21 @@ public class SyncEngine {
                     res.bytes += l.size;
                     if (u.path.equals(join(root, p))) next.put(p, rec(l, l.size, l.mtime));
                 } else if (r != null) {
-                    // On the server only. If it was synced before, it was deleted on the phone: leave it.
-                    if (was != null && same(r[0], r[1], was.remoteSize, was.remoteMtime)) continue;
+                    // On the server only. If it was synced before, it was deleted on the phone.
+                    if (was != null && same(r[0], r[1], was.remoteSize, was.remoteMtime)) {
+                        if (was.localSize == StateStore.Rec.LEFT) continue;
+                        if (gone.settle) next.put(p, new StateStore.Rec(StateStore.Rec.LEFT, 0, was.remoteSize, was.remoteMtime));
+                        if (gone.passPhone) {
+                            status("Deleted on the phone, so on the server too: " + p);
+                            int folders = 0;
+                            for (String d = parent(p); !d.isEmpty() && !local.hasFolder(d); d = parent(d)) folders++;
+                            if (client.trash(join(root, p), r[0], r[1], folders)) {
+                                res.deletedServer++;
+                                next.remove(p);
+                            }
+                        }
+                        if (deletions != Deletions.BRING_BACK) continue;
+                    }
                     status(i + " of " + all.size() + ": downloading " + p);
                     next.put(p, rec(download(root, p, r), r[0], r[1]));
                 } else {
@@ -199,8 +253,74 @@ public class SyncEngine {
             }
         }
         state.save(pairId, next);
+        res.settled = gone.settle && !cancelled();
+        List<String> deepest = new ArrayList<>(emptied);
+        deepest.sort((a, b) -> b.length() - a.length());
+        for (String d : deepest) local.removeFolderIfEmpty(d);
         return conflicts;
     }
+
+    // ---- deletions -----------------------------------------------------------
+
+    /** What this sync does with files that are gone on one side. */
+    private static final class Gone {
+        boolean settle, passPhone, passServer; // passPhone: those deleted on the phone go on the server too
+    }
+
+    private Gone gone(Map<String, LocalStore.Item> files, ShelfClient.Tree tree, Map<String, StateStore.Rec> prev, boolean made) {
+        Gone g = new Gone();
+        res.heldPhone = res.heldServer = 0;
+        res.note = null;
+        if (deletions == Deletions.LEAVE || deletions == Deletions.BRING_BACK) return g;
+        boolean whole = tree.whole && local.whole();
+        if (deletions == Deletions.SETTLE) {
+            g.settle = whole && !made;
+            return g;
+        }
+        int known = 0, phone = 0, server = 0;
+        for (Map.Entry<String, StateStore.Rec> e : prev.entrySet()) {
+            StateStore.Rec was = e.getValue();
+            if (was.localSize == StateStore.Rec.LEFT || was.remoteSize == StateStore.Rec.LEFT) continue;
+            known++;
+            LocalStore.Item l = files.get(e.getKey());
+            long[] r = tree.files.get(e.getKey());
+            if (l == null && r != null && same(r[0], r[1], was.remoteSize, was.remoteMtime)) phone++;
+            if (r == null && l != null && same(l.size, l.mtime, was.localSize, was.localMtime)) server++;
+        }
+        if (phone + server == 0) return g;
+        if (!tree.trash || !tree.writable) {
+            res.note = "Deletions weren't passed on: " + (tree.writable ? "the server has no trash, or it needs its update" : "this folder is read-only on the server");
+            return g;
+        }
+        if (!whole) {
+            res.note = "Deletions weren't passed on, because a part of the folder couldn't be read";
+            return g;
+        }
+        boolean all = deletions == Deletions.PASS_ALL;
+        g.passPhone = all || !many(phone, known, files.isEmpty());
+        g.passServer = all || !many(server, known, tree.files.isEmpty()) && !(made && server > 0);
+        if (!g.passPhone) res.heldPhone = phone;
+        if (!g.passServer) res.heldServer = server;
+        return g;
+    }
+
+    /** More than a person deletes by the way: a card that was taken out or a share that isn't there looks like this too. */
+    static boolean many(int gone, int known, boolean allGone) {
+        return gone > 0 && (allGone && known > 1 || gone > 4 && gone * 4 > known);
+    }
+
+    /** The list can be some minutes old, and on the phone a deletion is final: ask once more. */
+    private boolean goneOnServer(String path) throws IOException {
+        try {
+            client.hash(path);
+            return false;
+        } catch (ShelfClient.ApiException e) {
+            if (e.status == 404) return true;
+            throw e;
+        }
+    }
+
+    private static String parent(String p) { int i = p.lastIndexOf('/'); return i < 0 ? "" : p.substring(0, i); }
 
     /** Both sides changed: keep the phone version on the server under a new name, then take the server's. */
     private void conflict(String root, String p, LocalStore.Item l, long[] r, Map<String, StateStore.Rec> next) throws IOException {
@@ -239,7 +359,8 @@ public class SyncEngine {
         LocalStore.Item f = local.commitPartial(p);
         res.downloaded++;
         res.bytes += r[0];
-        return f;
+        // Under another name on the phone, this one is missing there without anyone having deleted it.
+        return f.path.equals(p) ? f : new LocalStore.Item(p, StateStore.Rec.LEFT, 0, null);
     }
 
     // ---- helpers -------------------------------------------------------------

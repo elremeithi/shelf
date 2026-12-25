@@ -34,7 +34,7 @@ public class PairActivity extends Activity {
     private EditText remote;
     private RadioButton twoWay, move;
     private Spinner interval;
-    private CheckBox wifi, charging;
+    private CheckBox wifi, charging, deletes;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -78,10 +78,15 @@ public class PairActivity extends Activity {
         twoWay = radio("Two-way sync");
         move = radio("Move to server, then delete from the phone");
         g.addView(twoWay);
-        g.addView(Ui.text(this, "New and changed files are copied both ways. Deleting a file on one side never deletes it on the other. When a phone edit replaces a server file, the old version is kept in a hidden .shelf-versions folder; if both sides changed a file, both copies are kept.", 13, R.color.dim, false));
+        g.addView(Ui.text(this, "New and changed files are copied both ways, with the pictures of notes. When a phone edit replaces a server file, the old version is kept in a hidden .shelf-versions folder; if both sides changed a file, both copies are kept.", 13, R.color.dim, false));
+        deletes = check("Also pass on deletions", pair.deletes != Db.Pair.KEEP);
+        g.addView(deletes);
+        g.addView(Ui.text(this, "Off: a file deleted on one side stays on the other. On: it goes there too, into RaidPilot's trash on the server, and for good on the phone. What is missing on one side today stays as it is. When many files are gone at once, it asks first.", 13, R.color.dim, false));
         g.addView(move);
         g.addView(Ui.text(this, "Frees space on the phone. Each file is uploaded and checked (SHA-256) before it is removed from the phone. If the server already has a different file with that name, both are kept. Files on the server are never deleted.", 13, R.color.dim, false));
         (pair.mode == SyncEngine.Mode.MOVE ? move : twoWay).setChecked(true);
+        deletes.setEnabled(twoWay.isChecked());
+        g.setOnCheckedChangeListener((group, on) -> deletes.setEnabled(twoWay.isChecked()));
         mc.addView(g);
         Ui.add(page, mc, 6);
 
@@ -181,6 +186,11 @@ public class PairActivity extends Activity {
         pair.intervalMinutes = INTERVALS[interval.getSelectedItemPosition()];
         pair.wifiOnly = wifi.isChecked();
         pair.chargingOnly = charging.isChecked();
+        if (pair.mode == SyncEngine.Mode.MOVE || !deletes.isChecked()) {
+            pair.deletes = Db.Pair.KEEP;
+            pair.heldPhone = pair.heldServer = 0;
+            if (pair.id != 0) SyncWorker.forgetHeld(this, pair.id);
+        } else if (pair.deletes == Db.Pair.KEEP || modeChanged || targetChanged) pair.deletes = Db.Pair.SETTLING;
         if (pair.mode == SyncEngine.Mode.MOVE && pair.intervalMinutes > 0 && (pair.id == 0 || modeChanged)) {
             new AlertDialog.Builder(this)
                     .setTitle("Move files automatically?")

@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
         long id;
         TextView status;
         ProgressBar bar;
-        Button sync;
+        Button sync, held;
     }
 
     private final Runnable tick = new Runnable() {
@@ -131,9 +131,9 @@ public class MainActivity extends Activity {
             LinearLayout c = Ui.card(this);
             c.addView(Ui.text(this, "No sync folders yet", 17, R.color.text, true));
             Ui.add(c, Ui.text(this, "Pair a folder on this phone with a folder on your Shelf server.\n\n"
-                    + "Two-way: new and changed files are copied both ways. Deleting a file never deletes it on the other side.\n\n"
+                    + "Two-way: new and changed files are copied both ways. Deleting a file deletes it on the other side only if you switch that on, and on the server it goes to the trash.\n\n"
                     + "Move to server: files are uploaded, checked, and then removed from the phone to free space.\n\n"
-                    + "Files on the server are never deleted by a sync.", 14, R.color.dim, false), 8);
+                    + "A sync never deletes a file on the server for good.", 14, R.color.dim, false), 8);
             Ui.add(list, c, 8);
             return;
         }
@@ -158,6 +158,9 @@ public class MainActivity extends Activity {
             h.bar.setMax(1000);
             h.bar.setVisibility(View.GONE);
             Ui.add(c, h.bar, 6);
+            h.held = Ui.button(this, "Delete these too?", false);
+            h.held.setOnClickListener(v -> askHeld(p.id));
+            Ui.add(c, h.held, 8);
 
             LinearLayout btns = Ui.row(this);
             btns.setGravity(Gravity.END);
@@ -189,9 +192,25 @@ public class MainActivity extends Activity {
         refreshStatus();
     }
 
-    private void start(long id) {
+    /** Many files are gone on one side: whether that was meant. */
+    private void askHeld(long id) {
+        Db.Pair p = Db.get(this).pair(id);
+        if (p == null || p.held() == 0) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Delete these too?")
+                .setMessage(SyncWorker.heldText(p.heldPhone, p.heldServer) + "\n\nIf you deleted them, delete them on the other side too"
+                        + (p.heldPhone > 0 ? ": on the server they go to the trash" : ": on the phone that's for good") + ". If not, bring them back.")
+                .setPositiveButton("Delete them too", (d, w) -> start(id, SyncEngine.Deletions.PASS_ALL))
+                .setNeutralButton("Bring them back", (d, w) -> start(id, SyncEngine.Deletions.BRING_BACK))
+                .setNegativeButton("Later", null)
+                .show();
+    }
+
+    private void start(long id) { start(id, null); }
+
+    private void start(long id, SyncEngine.Deletions answer) {
         SyncWorker.PENDING.add(id); // show "Starting" until the worker picks it up
-        Scheduler.runNow(this, id);
+        Scheduler.runNow(this, id, answer);
         // If it never starts (no network), stop showing it as starting.
         handler.postDelayed(() -> SyncWorker.PENDING.remove(id), 60_000);
         refreshStatus();
@@ -200,6 +219,7 @@ public class MainActivity extends Activity {
     private void refreshStatus() {
         StringBuilder sig = new StringBuilder();
         for (Holder h : holders) {
+            h.held.setVisibility(View.GONE);
             SyncWorker.Live live = SyncWorker.LIVE.get(h.id);
             if (live == null && SyncWorker.PENDING.contains(h.id)) {
                 h.status.setText("Starting… (waits for a network connection)");
@@ -222,6 +242,7 @@ public class MainActivity extends Activity {
                 sig.append(p.lastRun);
                 h.status.setText(p.lastRun == 0 ? "Not synced yet" : "Last sync " + Ui.ago(p.lastRun) + ": " + p.lastResult);
                 h.status.setTextColor(Ui.color(this, p.lastOk ? R.color.dim : R.color.danger));
+                if (p.held() > 0) h.held.setVisibility(View.VISIBLE);
                 h.bar.setVisibility(View.GONE);
                 h.sync.setText("Sync now");
             }

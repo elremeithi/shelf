@@ -181,6 +181,184 @@ public class SyncEngineTest {
         assertEquals("uploaded in the browser", text(new File(phone, "Album/from web.png")));
     }
 
+    // ---- passing on deletions --------------------------------------------------
+
+    SyncEngine.Result sync(SyncEngine.Deletions d) { return sync(d, new DirStore(phone)); }
+
+    SyncEngine.Result sync(SyncEngine.Deletions d, DirStore store) {
+        SyncEngine.Listener l = new SyncEngine.Listener() {
+            public void onStatus(String t) { log.add(t); }
+            public void onFile(String p, long done, long t) {}
+        };
+        SyncEngine.Result r = new SyncEngine(client, store, state, l, () -> false).deletions(d).run(1, remote, SyncEngine.Mode.TWO_WAY);
+        System.out.println(d + ": " + r.summary() + (r.errors.isEmpty() ? "" : " " + r.errors));
+        assertNull(r.fatal);
+        assertEquals(r.errors.toString(), 0, r.failed);
+        return r;
+    }
+
+    /** What is in the server's trash: the names of the files. */
+    List<String> trash() {
+        List<String> out = new ArrayList<>();
+        File[] slots = new File(data, ".s71-trash").listFiles(File::isDirectory);
+        if (slots != null) for (File s : slots) for (File f : s.listFiles()) if (!f.getName().equals("old")) out.add(f.getName());
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    void needTrash() throws IOException {
+        client.mkdirs(remote);
+        Assume.assumeTrue("this Shelf has no trash", client.tree(remote).trash);
+    }
+
+    @Test
+    public void deletionsGoToTheOtherSide() throws Exception {
+        needTrash();
+        String x = "x" + System.nanoTime();
+        for (int i = 0; i < 8; i++) put(phone, "Notes/n" + i + ".md", ("note " + i).getBytes(), OLD);
+        put(phone, "Trip/" + x + "a.md", "a".getBytes(), OLD);
+        put(phone, "Trip/" + x + "b.md", "b".getBytes(), OLD);
+        put(phone, "Home/" + x + "c.md", "c".getBytes(), OLD);
+        put(phone, "early.md", "deleted before it was switched on".getBytes(), OLD);
+        assertEquals(12, sync(SyncEngine.Deletions.LEAVE).uploaded);
+
+        // What's gone before stays as it is, also later.
+        assertTrue(new File(phone, "early.md").delete());
+        assertTrue(srv("Notes/n7.md").delete());
+        assertTrue(sync(SyncEngine.Deletions.SETTLE).settled);
+        assertEquals("Up to date", sync(SyncEngine.Deletions.PASS).summary());
+        assertTrue(srv("early.md").exists());
+        assertTrue(new File(phone, "Notes/n7.md").exists());
+
+        // The folder with its last file: both go on the server. One file on the server: it goes here.
+        assertTrue(new File(phone, "Trip/" + x + "a.md").delete());
+        assertTrue(new File(phone, "Trip/" + x + "b.md").delete());
+        assertTrue(new File(phone, "Trip").delete());
+        assertTrue(srv("Home/" + x + "c.md").delete());
+        assertTrue(srv("Home").delete());
+        SyncEngine.Result r = sync(SyncEngine.Deletions.PASS);
+        assertEquals("1 removed from phone, 2 moved to the server's trash", r.summary());
+        assertFalse(srv("Trip").exists());
+        assertFalse(new File(phone, "Home").exists());
+        assertTrue(trash().contains(x + "a.md") && trash().contains(x + "b.md"));
+        assertEquals("Up to date", sync(SyncEngine.Deletions.PASS).summary());
+
+        // A change wins over a deletion, whichever side it was on.
+        assertTrue(new File(phone, "Notes/n0.md").delete());
+        put(srv(""), "Notes/n0.md", "edited on the server".getBytes(), OLD + 60_000);
+        assertTrue(srv("Notes/n1.md").delete());
+        put(phone, "Notes/n1.md", "edited on the phone".getBytes(), OLD + 60_000);
+        r = sync(SyncEngine.Deletions.PASS);
+        assertEquals(0, r.deletedLocal + r.deletedServer);
+        assertEquals("edited on the server", text(new File(phone, "Notes/n0.md")));
+        assertEquals("edited on the phone", text(srv("Notes/n1.md")));
+
+        // A new name is a deletion and a new file.
+        Files.move(new File(phone, "Notes/n2.md").toPath(), new File(phone, "Notes/New name.md").toPath());
+        r = sync(SyncEngine.Deletions.PASS);
+        assertEquals("1 uploaded, 1 moved to the server's trash", r.summary());
+        assertEquals("note 2", text(srv("Notes/New name.md")));
+
+        // One that was left alone and comes back on the server is a new file.
+        put(srv(""), "Notes/n7.md", "back".getBytes(), OLD + 90_000);
+        assertEquals(1, sync(SyncEngine.Deletions.PASS).downloaded);
+        assertEquals("back", text(new File(phone, "Notes/n7.md")));
+    }
+
+    @Test
+    public void manyDeletionsAskFirst() throws Exception {
+        needTrash();
+        for (int i = 0; i < 12; i++) put(phone, "n" + i + ".md", ("note " + i).getBytes(), OLD);
+        sync(SyncEngine.Deletions.SETTLE);
+        for (int i = 0; i < 6; i++) assertTrue(new File(phone, "n" + i + ".md").delete());
+        for (int k = 0; k < 2; k++) { // it goes on asking, and still brings what's new
+            put(phone, "new" + k + ".md", "new".getBytes(), OLD);
+            SyncEngine.Result r = sync(SyncEngine.Deletions.PASS);
+            assertEquals("1 uploaded, 6 deletions wait for your answer", r.summary());
+            assertEquals(6, r.heldPhone);
+            assertTrue(srv("n0.md").exists());
+        }
+        assertEquals(6, sync(SyncEngine.Deletions.BRING_BACK).downloaded);
+        assertTrue(new File(phone, "n0.md").exists());
+        assertEquals("Up to date", sync(SyncEngine.Deletions.PASS).summary());
+
+        for (int i = 0; i < 6; i++) assertTrue(srv("n" + i + ".md").delete());
+        assertEquals(6, sync(SyncEngine.Deletions.PASS).heldServer);
+        assertEquals(6, sync(SyncEngine.Deletions.PASS_ALL).deletedLocal);
+        assertFalse(new File(phone, "n0.md").exists());
+
+        // An empty folder is more often a card that was taken out, or a share that isn't there.
+        for (String n : names(phone)) assertTrue(new File(phone, n).delete());
+        assertEquals(8, sync(SyncEngine.Deletions.PASS).heldPhone);
+        assertEquals(8, sync(SyncEngine.Deletions.PASS_ALL).deletedServer);
+        assertEquals(List.of(), names(srv("")));
+    }
+
+    @Test
+    public void aServerFolderThatIsGoneDeletesNothing() throws Exception {
+        needTrash();
+        put(phone, "only.md", "the only one".getBytes(), OLD);
+        sync(SyncEngine.Deletions.SETTLE);
+        assertTrue(srv("only.md").delete());
+        assertTrue(srv("").delete());
+        SyncEngine.Result r = sync(SyncEngine.Deletions.PASS);
+        assertEquals(1, r.heldServer);
+        assertTrue(new File(phone, "only.md").exists());
+    }
+
+    @Test
+    public void nothingIsDeletedWhenAListIsNotWhole() throws Exception {
+        needTrash();
+        for (int i = 0; i < 9; i++) put(phone, "n" + i + ".md", ("note " + i).getBytes(), OLD);
+        sync(SyncEngine.Deletions.SETTLE);
+        assertTrue(new File(phone, "n0.md").delete());
+        DirStore part = new DirStore(phone);
+        part.whole = false;
+        SyncEngine.Result r = sync(SyncEngine.Deletions.PASS, part);
+        assertEquals("Up to date. Deletions weren't passed on, because a part of the folder couldn't be read", r.summary());
+        assertFalse(sync(SyncEngine.Deletions.SETTLE, part).settled);
+        assertTrue(srv("n0.md").exists());
+        assertEquals(1, sync(SyncEngine.Deletions.PASS).deletedServer);
+    }
+
+    @Test
+    public void aNameThePhoneCannotHoldIsNotDeleted() throws Exception {
+        needTrash();
+        for (int i = 0; i < 9; i++) put(srv(""), "n" + i + ".md", ("note " + i).getBytes(), OLD);
+        put(srv(""), "10:30 call.md", "minutes".getBytes(), OLD);
+        sync(SyncEngine.Deletions.SETTLE);
+        assertEquals("minutes", text(new File(phone, "10_30 call.md")));
+        for (int i = 0; i < 2; i++) assertEquals(0, sync(SyncEngine.Deletions.PASS).deletedServer);
+        assertTrue(srv("10:30 call.md").exists());
+    }
+
+    @Test
+    public void picturesOfNotesComeAlong() throws Exception {
+        needTrash();
+        put(srv(""), "Trip/plan.md", "![](.attachments.12/map.png)".getBytes(), OLD);
+        put(srv(""), "Trip/.attachments.12/map.png", "a map".getBytes(), OLD);
+        put(srv(""), "Trip/.other/secret.txt", "hidden".getBytes(), OLD);
+        assertEquals(2, sync(SyncEngine.Deletions.LEAVE).downloaded);
+        assertEquals("a map", text(new File(phone, "Trip/.attachments.12/map.png")));
+        assertFalse(new File(phone, "Trip/.other").exists());
+        put(phone, "Trip/.attachments.12/photo.jpg", "a photo".getBytes(), OLD);
+        put(phone, "Trip/.trashed-1-x.jpg", "Android's own trash".getBytes(), OLD);
+        assertEquals(1, sync(SyncEngine.Deletions.LEAVE).uploaded);
+        assertEquals("a photo", text(srv("Trip/.attachments.12/photo.jpg")));
+        assertEquals("Up to date", sync(SyncEngine.Deletions.LEAVE).summary());
+    }
+
+    @Test
+    public void manyIsMoreThanByTheWay() {
+        assertFalse(SyncEngine.many(0, 0, true));
+        assertFalse(SyncEngine.many(1, 1, true));   // the only one
+        assertTrue(SyncEngine.many(2, 2, true));
+        assertFalse(SyncEngine.many(4, 5, false));
+        assertTrue(SyncEngine.many(5, 19, false));
+        assertFalse(SyncEngine.many(5, 20, false));
+        assertFalse(SyncEngine.many(200, 1000, false));
+    }
+
     /** Large files both ways; run with SHELF_TEST_URL pointing at a proxy that drops connections. */
     @Test
     public void bigFilesSurviveDroppedConnections() throws Exception {
@@ -209,17 +387,28 @@ public class SyncEngineTest {
         final File root;
         DirStore(File root) { this.root = root; }
 
-        public Map<String, LocalStore.Item> list() {
+        boolean pictures, whole = true;
+
+        public Map<String, LocalStore.Item> list(boolean notePictures) {
             Map<String, LocalStore.Item> out = new TreeMap<>();
+            pictures = notePictures;
             walk(root, "", out);
             return out;
         }
+
+        public boolean whole() { return whole; }
+
+        public boolean hasFolder(String p) { return new File(root, p).isDirectory(); }
+
+        public boolean unchanged(LocalStore.Item f) { return ((File) f.handle).length() == f.size && ((File) f.handle).lastModified() == f.mtime; }
+
+        public void removeFolderIfEmpty(String p) { new File(root, p).delete(); }
 
         void walk(File dir, String prefix, Map<String, LocalStore.Item> out) {
             File[] kids = dir.listFiles();
             if (kids == null) return;
             for (File f : kids) {
-                if (f.getName().startsWith(".")) continue;
+                if (f.getName().startsWith(".") && !(pictures && f.isDirectory() && LocalStore.notePictures(f.getName()))) continue;
                 String p = prefix + f.getName();
                 if (f.isDirectory()) walk(f, p + "/", out);
                 else out.put(p, new LocalStore.Item(p, f.length(), f.lastModified(), f));
@@ -242,6 +431,11 @@ public class SyncEngineTest {
 
         public LocalStore.Item commitPartial(String p) throws IOException {
             File f = new File(root, p);
+            if (p.contains(":")) { // as Android does with a name it can't hold
+                f = new File(root, p.replace(':', '_'));
+                Files.move(part(p).toPath(), f.toPath());
+                return new LocalStore.Item(p.replace(':', '_'), f.length(), f.lastModified(), f);
+            }
             Files.move(part(p).toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             return new LocalStore.Item(p, f.length(), f.lastModified(), f);
         }
@@ -281,7 +475,7 @@ public class SyncEngineTest {
     static String text(File f) throws IOException { return new String(read(f), StandardCharsets.UTF_8); }
 
     static List<String> names(File dir) {
-        List<String> out = new ArrayList<>(new DirStore(dir).list().keySet());
+        List<String> out = new ArrayList<>(new DirStore(dir).list(false).keySet());
         java.util.Collections.sort(out);
         return out;
     }

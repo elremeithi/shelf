@@ -27,15 +27,14 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17", cache: gradle }
       - uses: actions/setup-go@v5
-        with: { go-version-file: go.mod }
+        with: { go-version: "1.26", cache: false }
       - uses: actions/cache@v4 # Robolectric's Android, which Maven sometimes refuses to these shared machines
         with: { path: ~/.m2/repository/org/robolectric, key: "robolectric-${{ hashFiles('android/app/build.gradle') }}" }
       - run: |
           set -euo pipefail
           export SHELF_TEST_DATA="$RUNNER_TEMP/data"
-          mkdir -p "$SHELF_TEST_DATA" "$RUNNER_TEMP/cache" "$RUNNER_TEMP/tvs"
-          go build -o "$RUNNER_TEMP/shelf" .
-          SHELF_ROOT="$SHELF_TEST_DATA" SHELF_CACHE="$RUNNER_TEMP/cache" SHELF_USER=u SHELF_PASSWORD=p SHELF_ADDR=127.0.0.1:8097 "$RUNNER_TEMP/shelf" > "$RUNNER_TEMP/shelf.log" 2>&1 &
+          mkdir -p "$RUNNER_TEMP/tvs"
+          android/e2e/shelf.sh "$SHELF_TEST_DATA" 127.0.0.1:8097
           python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" -q install protobuf
           "$RUNNER_TEMP/py/bin/python" android/app/src/test/fakes/fake_tvs.py "$RUNNER_TEMP/tvs" > "$RUNNER_TEMP/tvs.log" 2>&1 &
           for u in http://127.0.0.1:8097/ http://127.0.0.1:18300/log; do curl -fs --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null $u; done

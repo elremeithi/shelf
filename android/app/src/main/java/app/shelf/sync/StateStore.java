@@ -5,7 +5,9 @@ import java.util.Map;
 /** What both sides looked like after the last sync, per file. */
 public interface StateStore {
     final class Rec {
-        public long localSize, localMtime, remoteSize, remoteMtime;
+        /** In place of a size: the file isn't on that side, and that's how it stays. */
+        public static final long LEFT = -1;
+        public final long localSize, localMtime, remoteSize, remoteMtime;
         public Rec(long ls, long lm, long rs, long rm) { localSize = ls; localMtime = lm; remoteSize = rs; remoteMtime = rm; }
     }
 

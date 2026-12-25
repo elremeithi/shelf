@@ -34,6 +34,7 @@ public class SafStore implements LocalStore {
     private final Map<String, String> files = new HashMap<>();  // relative file path -> document id
     private final Map<String, String> parts = new HashMap<>();  // relative file path -> partial download id
     private final Map<String, Long> partSizes = new HashMap<>();
+    private boolean whole;
 
     public SafStore(Context ctx, Uri tree) {
         this.cr = ctx.getContentResolver();
@@ -44,8 +45,9 @@ public class SafStore implements LocalStore {
     private Uri doc(String id) { return DocumentsContract.buildDocumentUriUsingTree(tree, id); }
 
     @Override
-    public Map<String, Item> list() throws IOException {
+    public Map<String, Item> list(boolean notePictures) throws IOException {
         dirs.clear(); files.clear(); parts.clear(); partSizes.clear();
+        whole = true;
         Map<String, Item> out = new TreeMap<>();
         dirs.put("", rootId);
         List<String[]> queue = new ArrayList<>();
@@ -56,13 +58,16 @@ public class SafStore implements LocalStore {
             try (Cursor c = cr.query(kids, COLS, null, null, null)) {
                 if (c == null) {
                     if (d[0].isEmpty()) throw new IOException("The phone folder is no longer available. Pick it again.");
+                    whole = false;
                     continue;
                 }
+                // A cloud app's folder can answer with what it has so far.
+                if (c.getExtras() != null && (c.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING) || c.getExtras().containsKey(DocumentsContract.EXTRA_ERROR))) whole = false;
                 while (c.moveToNext()) {
                     String id = c.getString(0), name = c.getString(1), mime = c.getString(2);
                     if (name == null) continue;
                     String rel = d[0].isEmpty() ? name : d[0] + "/" + name;
-                    if (name.startsWith(".")) {
+                    if (name.startsWith(".") && !(notePictures && Document.MIME_TYPE_DIR.equals(mime) && LocalStore.notePictures(name))) {
                         // Our own unfinished downloads are hidden ".name.shelfpart" files.
                         if (name.endsWith(PART) && !Document.MIME_TYPE_DIR.equals(mime)) {
                             String target = (d[0].isEmpty() ? "" : d[0] + "/") + name.substring(1, name.length() - PART.length());
@@ -85,6 +90,12 @@ public class SafStore implements LocalStore {
         }
         return out;
     }
+
+    @Override
+    public boolean whole() { return whole; }
+
+    @Override
+    public boolean hasFolder(String path) { return dirs.containsKey(path); }
 
     @Override
     public InputStream open(Item f) throws IOException {
@@ -147,9 +158,22 @@ public class SafStore implements LocalStore {
         String newId = renamed == null ? id : DocumentsContract.getDocumentId(renamed);
         files.put(path, newId);
         try (Cursor c = cr.query(doc(newId), COLS, null, null, null)) {
-            if (c != null && c.moveToFirst()) return new Item(path, c.getLong(3), c.getLong(4), newId);
+            if (c != null && c.moveToFirst()) {
+                // "a:b.md" becomes "a_b.md" on the phone, and "A.md" next to "a.md" becomes "A (1).md".
+                String name = c.getString(1), dir = parentOf(path);
+                return new Item(name == null ? path : dir.isEmpty() ? name : dir + "/" + name, c.getLong(3), c.getLong(4), newId);
+            }
         }
         throw new IOException("Cannot read back " + path);
+    }
+
+    @Override
+    public boolean unchanged(Item f) {
+        try (Cursor c = cr.query(doc((String) f.handle), COLS, null, null, null)) {
+            return c != null && c.moveToFirst() && (c.isNull(3) ? 0 : c.getLong(3)) == f.size && (c.isNull(4) ? 0 : c.getLong(4)) == f.mtime;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @Override
@@ -160,17 +184,23 @@ public class SafStore implements LocalStore {
 
     @Override
     public void removeEmptyFolders() throws IOException {
-        list();
+        list(false);
         // Deepest first, so a parent becomes empty after its children go.
         List<String> paths = new ArrayList<>(dirs.keySet());
         paths.sort((a, b) -> b.length() - a.length());
         for (String rel : paths) {
-            if (rel.isEmpty()) continue;
-            try (Cursor c = cr.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, dirs.get(rel)), new String[]{Document.COLUMN_DOCUMENT_ID}, null, null, null)) {
-                if (c != null && c.getCount() == 0) DocumentsContract.deleteDocument(cr, doc(dirs.get(rel)));
-            } catch (Exception ignored) {
-                // leave the folder
-            }
+            if (!rel.isEmpty()) removeFolderIfEmpty(rel);
+        }
+    }
+
+    @Override
+    public void removeFolderIfEmpty(String rel) {
+        String id = dirs.get(rel);
+        if (id == null || rel.isEmpty()) return;
+        try (Cursor c = cr.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), new String[]{Document.COLUMN_DOCUMENT_ID}, null, null, null)) {
+            if (c != null && c.getCount() == 0 && DocumentsContract.deleteDocument(cr, doc(id))) dirs.remove(rel);
+        } catch (Exception ignored) {
+            // leave the folder
         }
     }
 

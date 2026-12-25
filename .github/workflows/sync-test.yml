@@ -1,0 +1,53 @@
+# Pairs a folder with a real Shelf in an Android emulator (android/e2e/sync.py), through Android's own
+# folder picker, and passes on deletions. The Shelf is RaidPilot's: from its branch with the same name as
+# this one if there is one, or from main. It publishes nothing.
+name: sync test
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["android/e2e/sync.py", ".github/workflows/sync-test.yml", "android/app/src/main/java/app/shelf/sync/S*.java", "android/app/src/main/java/app/shelf/sync/LocalStore.java", "android/app/src/main/java/app/shelf/sync/Db.java", "android/app/src/main/java/app/shelf/sync/PairActivity.java"]
+permissions:
+  contents: read
+concurrency:
+  group: sync-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      API: "35"
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.26", cache: false }
+      - name: Start Shelf and the emulator, and build the app
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends imagemagick >/dev/null
+          android/e2e/shelf.sh "$RUNNER_TEMP/files" 0.0.0.0:8097
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sm="$ANDROID_HOME/cmdline-tools/latest/bin"
+          img="system-images;android-$API;google_apis;x86_64"
+          yes | "$sm/sdkmanager" --licenses >/dev/null || true
+          "$sm/sdkmanager" emulator platform-tools "$img" >/dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/shots"
+          echo no | "$sm/avdmanager" create avd -n phone -k "$img" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 3 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          (cd android && ./gradlew --no-daemon -q assembleDebug)
+      - name: Use the app
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          sleep 10
+          python3 android/e2e/sync.py android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/files" "$RUNNER_TEMP/shots"
+      - name: Pictures
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/shots" && montage *.png -resize 300x -tile 8x -geometry +8+8 -background '#444' -quality 65 all.jpg && rm -f *.png && ls -l
+          echo "PICTURES"; base64 -w 4000 all.jpg; echo "END OF PICTURES"

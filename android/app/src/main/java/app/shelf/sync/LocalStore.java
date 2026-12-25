@@ -14,8 +14,17 @@ public interface LocalStore {
         public Item(String path, long size, long mtime, Object handle) { this.path = path; this.size = size; this.mtime = mtime; this.handle = handle; }
     }
 
-    /** Every file below the root, skipping hidden names. */
-    Map<String, Item> list() throws IOException;
+    /** Every file below the root, skipping hidden names, except the pictures of notes if asked for. */
+    Map<String, Item> list(boolean notePictures) throws IOException;
+
+    /** Whether the last list had everything. What is missing from one that hadn't may still be there. */
+    boolean whole();
+
+    /** Whether the last list found this folder ("2026/Trip"). */
+    boolean hasFolder(String path);
+
+    /** A hidden folder with the pictures of a note (".attachments.12"), as Nextcloud and Flowchat keep them. */
+    static boolean notePictures(String folder) { return folder.startsWith(".attachments.") && folder.length() > 13 && folder.charAt(13) != '.'; }
 
     InputStream open(Item f) throws IOException;
 
@@ -25,11 +34,17 @@ public interface LocalStore {
     /** Output for the download of path, appending to an existing partial download. */
     OutputStream openPartial(String path, boolean append) throws IOException;
 
-    /** Replaces path with the finished download and returns the new file. */
+    /** Replaces path with the finished download and returns the new file. Its path differs if the phone couldn't hold the name. */
     Item commitPartial(String path) throws IOException;
+
+    /** Whether the file is still as it was in the list, which can be an hour old. */
+    boolean unchanged(Item f);
 
     void delete(Item f) throws IOException;
 
     /** Removes folders left empty below the root (not the root itself). */
     void removeEmptyFolders() throws IOException;
+
+    /** Removes this one folder if nothing at all is in it. */
+    void removeFolderIfEmpty(String path);
 }

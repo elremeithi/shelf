@@ -110,6 +110,7 @@ public class ServersMigrationTest {
         assertEquals(SyncEngine.Mode.MOVE, p.mode);
         assertEquals("Up to date", p.lastResult);
         assertEquals("sync history survives", 1, Db.get(ctx).load(p.id).size());
+        assertEquals("deletions stay where they are", Db.Pair.KEEP, p.deletes);
 
         // New folders remember their server.
         Db.Pair q = new Db.Pair();
@@ -118,6 +119,24 @@ public class ServersMigrationTest {
         q.remotePath = "/Other";
         long qid = Db.get(ctx).save(q);
         assertEquals(7, Db.get(ctx).pair(qid).serverId);
+
+        // Passing on deletions counts from the first sync that went through every file.
+        q.deletes = Db.Pair.SETTLING;
+        Db.get(ctx).save(q);
+        assertEquals(SyncEngine.Deletions.SETTLE, SyncWorker.deletions(Db.get(ctx).pair(qid), null));
+        Db.get(ctx).setDeletions(qid, false, 0, 0);
+        assertEquals(Db.Pair.SETTLING, Db.get(ctx).pair(qid).deletes);
+        Db.get(ctx).setDeletions(qid, true, 6, 1);
+        assertEquals(Db.Pair.PASS, Db.get(ctx).pair(qid).deletes);
+        assertEquals(7, Db.get(ctx).pair(qid).held());
+        assertEquals(SyncEngine.Deletions.PASS, SyncWorker.deletions(Db.get(ctx).pair(qid), null));
+        assertEquals(SyncEngine.Deletions.PASS_ALL, SyncWorker.deletions(Db.get(ctx).pair(qid), "PASS_ALL"));
+        q.deletes = Db.Pair.KEEP;
+        Db.get(ctx).save(q);
+        Db.get(ctx).setDeletions(qid, true, 0, 0); // switched off while a sync ran
+        assertEquals(Db.Pair.KEEP, Db.get(ctx).pair(qid).deletes);
+        assertEquals(SyncEngine.Deletions.LEAVE, SyncWorker.deletions(Db.get(ctx).pair(qid), "PASS_ALL"));
+        assertEquals("1 file is gone from the phone but still on the server.\n6 files are gone from the server but still on the phone.", SyncWorker.heldText(1, 6));
         resetDb();
     }
 
