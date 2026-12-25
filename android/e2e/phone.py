@@ -616,6 +616,34 @@ def fresh():
     fine()
 
 
+def older_hub():
+    """A hub from before it knew the app: its own menu, bar and Panic button don't show under the app's"""
+    docker = lambda *a: subprocess.run(["docker", *a], check=True, capture_output=True, text=True, timeout=240)
+    docker("stop", "hub")
+    docker("run", "-d", "--name", "older", "-p", "8080:8080", "-e", "HUB_PASSWORD=" + PASS, "-e", "TZ=UTC", os.environ["OLDER_HUB"])
+    for _ in range(60):
+        try:
+            hub("GET", "/healthz")
+            break
+        except json.JSONDecodeError:
+            break  # it answers, in plain words
+        except OSError:
+            time.sleep(1)
+    fresh()
+    if there("Use your password"):
+        tap(wait("Use your password"), 2)
+    f = [n for n in screen() if n.cls == "EditText"]
+    write(f[0], "admin")
+    write([n for n in screen() if n.cls == "EditText"][1], PASS)
+    tap(wait("Sign in", cls="Button"), 8)
+    expect_title("Home", 40)  # what that hub calls its first page
+    time.sleep(3)
+    bar = min(n.box[1] for n in screen() if n.cls == "WebView")
+    own = [n for n in screen() if n.cls != "ImageView" and n.box[1] >= bar and (match(n, "Menu", "Button") or match(n, "Panic", "Button"))]
+    assert not own, f"the page still shows its own: {own}"
+    fine()
+
+
 IME = sh("settings get secure default_input_method").strip()
 web = hub("POST", "/api/login", {"user": "admin", "password": PASS})[1]
 adb("root", check=False)
@@ -632,7 +660,7 @@ adb("logcat", "-c", check=False)
 adb("logcat", "-b", "crash", "-c", check=False)
 print("Android", sh("getprop ro.build.version.release").strip(), "WebView", re.sub(r"\s+", " ", sh("dumpsys webviewupdate | grep 'Current WebView'", check=False)))
 for f in (old_version_set_up, update, not_yet, sign_in, this_version, the_menu, the_menu_further_down, shelf, flowchat, back, turned, upright, settings_page, pc_tools,
-          download, came_back, offline, clipboard_sync, copied, shortcuts, widgets, widget_taps, widget_figures, unlock_key, approve, dark_and_large, fresh, keyboard):
+          download, came_back, offline, clipboard_sync, copied, shortcuts, widgets, widget_taps, widget_figures, unlock_key, approve, dark_and_large, fresh, keyboard, older_hub):
     step(f)
     if f in (old_version_set_up, update, sign_in, this_version) and results[-1][1]:
         break  # nothing after it can work

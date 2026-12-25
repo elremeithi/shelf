@@ -85,6 +85,20 @@ final class HubWeb extends WebView {
         if (!n.equals(getSettings().getUserAgentString())) getSettings().setUserAgentString(n);
     }
 
+    /**
+     * Hides the menu, top bar and Panic button of a hub from before it left them out by itself:
+     * the app has its own. A newer hub has marked its page already, and nothing happens. A style
+     * sheet made this way works under the hub's content rules, and changes nothing but the look.
+     */
+    private static final String ONE_MENU = "(function(d){var h=d.documentElement;"
+            + "if(!h||location.pathname!=='/'||d.s71one||h.classList.contains('in-app'))return;"
+            + "var s=new CSSStyleSheet();s.replaceSync('.mobile-top,nav.side,.scrim,.pn-btn{display:none!important}');"
+            + "d.adoptedStyleSheets=[].concat(Array.from(d.adoptedStyleSheets||[]),s);d.s71one=true})(document)";
+
+    private void oneMenu(String url) {
+        if ((hub() || window()) && base.equals(a.base) && mine(url)) evaluateJavascript(ONE_MENU, null);
+    }
+
     boolean hub() { return key.equals("hub"); }
 
     boolean window() { return key.startsWith("win:"); }
@@ -153,13 +167,16 @@ final class HubWeb extends WebView {
             if (url.equals("about:blank")) { if (closing > 0) a.drop(HubWeb.this); return; }
             if (!error.isEmpty()) return;
             loaded = true;
+            oneMenu(url);
             a.moved(HubWeb.this, url);
         }
 
         @Override
         public void onPageFinished(WebView v, String url) {
             if (closing > 0 && url.equals("about:blank")) { a.drop(HubWeb.this); return; }
-            if (error.isEmpty()) a.arrived(HubWeb.this);
+            if (!error.isEmpty()) return;
+            oneMenu(url); // once more: the first time may have been a moment too soon for the new page
+            a.arrived(HubWeb.this);
         }
 
         @Override
