@@ -5,10 +5,12 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -49,6 +51,7 @@ public class ClipService extends Service {
     // ---------- starting and stopping ----------
 
     static void sync(Context c) {
+        Widgets.clip(c);
         Intent i = new Intent(c, ClipService.class);
         if (ClipClient.signedIn(c) && ClipClient.on(c)) {
             try {
@@ -68,7 +71,13 @@ public class ClipService extends Service {
     public void onCreate() {
         super.onCreate();
         channels(this);
+        // The phone was unlocked: a good moment for fresh figures on the widgets.
+        registerReceiver(unlocked, new IntentFilter(Intent.ACTION_USER_PRESENT));
     }
+
+    private final BroadcastReceiver unlocked = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { Widgets.refreshIfOld(c, 5, false); }
+    };
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -101,6 +110,7 @@ public class ClipService extends Service {
     public void onDestroy() {
         if (worker != null) worker.interrupt();
         ClipWatch.stop(this);
+        unregisterReceiver(unlocked);
         state = "Off";
         super.onDestroy();
     }
@@ -116,6 +126,7 @@ public class ClipService extends Service {
             } catch (ClipClient.SignedOut e) {
                 ClipClient.sp(this).edit().remove("token").apply();
                 state = "Signed out by the hub";
+                Widgets.clip(this);
                 if (lockedNow()) {
                     state = "The server is locked";
                     post(CH_ITEMS, 7103, new Notification.Builder(this, CH_ITEMS).setSmallIcon(R.drawable.ic_clip)
@@ -193,6 +204,7 @@ public class ClipService extends Service {
                 break;
             default:
         }
+        if (name.equals("hello") || name.equals("clip") || name.equals("delete")) Widgets.clip(this);
     }
 
     /** Something copied on another device. */

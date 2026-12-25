@@ -279,7 +279,7 @@ def the_menu():
 
 def the_menu_further_down():
     """... and the server's pages further down"""
-    for want in ("Sync folders", "Clipboard sync", "Unlock the server", "Settings", "Sign out"):
+    for want in ("Sync folders", "Clipboard sync", "Unlock the server", "Widgets and shortcuts", "Settings", "Sign out"):
         scroll_to(want)
     shot("menu-further-down")
     key("KEYCODE_BACK")
@@ -417,6 +417,102 @@ def copied():
     assert "Copied on the PC 4711" in got, got
 
 
+def add(what):
+    """Adds a shortcut or widget with the app's own button, and says yes to Android's question."""
+    menu("Widgets and shortcuts")
+    tap(scroll_to("Add " + what, 14), 3)
+    shot("add-" + what.lower().replace(" ", "-"))
+    tap(wait("(?i)add to home screen|add automatically|add", 20, cls="Button"), 3)
+    for _ in range(4):
+        if there("Menu"):
+            return
+        key("KEYCODE_BACK", 1)
+
+
+def at_home(what):
+    """Finds it on the home screen, perhaps on a page further right."""
+    key("KEYCODE_HOME", 2)
+    w, h = size()
+    for _ in range(5):
+        n = next((n for n in screen() if match(n, what)), None)
+        if n:
+            return n
+        sh(f"input swipe {w * 9 // 10} {h // 2} {w // 10} {h // 2} 300")
+        time.sleep(1.5)
+    raise RuntimeError(f"{what!r} isn't on the home screen: " + "; ".join(map(repr, screen()))[:1500])
+
+
+def shortcuts():
+    """Shortcuts of an app, a hub page and the phone's own part, each with its icon, open the right thing"""
+    for name in ("Flowchat", "Firewall", "Unlock the server"):
+        add(name)
+    at_home("Flowchat")
+    shot("shortcuts-at-home")
+    tap(at_home("Flowchat"), 4)
+    expect_title("Flowchat")
+    tap(at_home("Firewall"), 4)
+    expect_title("Firewall")
+    tap(at_home("Unlock the server"), 4)
+    wait("If you press.*|Set up this phone")
+    key("KEYCODE_BACK")
+    fine()
+
+
+def widgets():
+    """The five widgets land on the home screen and show something"""
+    for name in ("Hub apps", "Server", "Pi-hole", "Clipboard", "Sync folders"):
+        add(name)
+    at_home("Podcasts")
+    shot("widget-apps")
+    at_home("Connect the hub to Unraid first")
+    at_home("Connect the hub to Pi-hole first")
+    shot("widgets-not-connected")
+    at_home("Copied on the PC 4711")
+    at_home("No sync folders yet")
+    shot("widgets-lists")
+
+
+def widget_taps():
+    """A tap on a widget's app opens it, a tap on a copy puts it on the clipboard, and a new copy shows by itself"""
+    tap(at_home("Podcasts"), 5)
+    expect_title("Podcasts")
+    hub("POST", "/api/clip", {"text": "Second copy 4712"}, web)
+    time.sleep(5)
+    at_home("Second copy 4712")
+    tap(at_home("Copied on the PC 4711"), 2)
+    menu("Clipboard")
+    expect_title("Clipboard")
+    tap([n for n in screen() if n.cls == "EditText"][0], 1)
+    key("KEYCODE_PASTE", 1)
+    got = [n.text for n in screen() if n.cls == "EditText"]
+    assert "Copied on the PC 4711" in got, got
+
+
+def widget_figures():
+    """The Server and Pi-hole widgets with figures, drawn again when the phone is unlocked"""
+    # The test's hub has no Unraid and no Pi-hole, so the app is given an answer as if it had.
+    key("KEYCODE_HOME", 3)
+    g = json.dumps({"at": int(time.time() * 1000), "why": "", "server": {"level": "ok", "text": "All systems normal", "used": 62, "total": 100, "hot": 46, "cpu": 18, "mem": 41, "running": 52, "containers": 54, "alerts": 0},
+                    "torrents": {"down": 12300000, "up": 0, "active": 1}, "pihole": {"on": True, "queries": 7497, "blocked": 2586, "percent": 34.49}})
+    with open("/tmp/widgets.xml", "w") as o:
+        o.write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <string name=\"glance\">" + g.replace('"', "&quot;") + "</string>\n</map>\n")
+    adb("push", "/tmp/widgets.xml", "/data/local/tmp/widgets.xml")
+    sh(f"cat /data/local/tmp/widgets.xml > /data/data/{APP}/shared_prefs/widgets.xml; kill -9 $(pidof {APP})")  # Android starts clipboard sync again
+    for _ in range(30):
+        time.sleep(1)
+        if sh(f"pidof {APP}", check=False).strip():
+            break
+    time.sleep(4)
+    key("KEYCODE_SLEEP")
+    key("KEYCODE_WAKEUP")
+    key("KEYCODE_MENU")
+    sh(f"input text {PIN}")
+    key("KEYCODE_ENTER", 5)
+    at_home("34.5% blocked")
+    shot("widget-pihole")
+    at_home("All systems normal")
+
+
 def unlock_key():
     """The phone's key for approving and unlocking, after a PIN"""
     menu("Unlock the server")
@@ -498,7 +594,7 @@ adb("logcat", "-c", check=False)
 adb("logcat", "-b", "crash", "-c", check=False)
 print("Android", sh("getprop ro.build.version.release").strip(), "WebView", re.sub(r"\s+", " ", sh("dumpsys webviewupdate | grep 'Current WebView'", check=False)))
 for f in (old_version_set_up, update, not_yet, sign_in, the_menu, the_menu_further_down, shelf, flowchat, back, turned, upright, settings_page, pc_tools,
-          download, came_back, offline, clipboard_sync, copied, unlock_key, approve, dark_and_large, fresh, keyboard):
+          download, came_back, offline, clipboard_sync, copied, shortcuts, widgets, widget_taps, widget_figures, unlock_key, approve, dark_and_large, fresh, keyboard):
     step(f)
     if f in (old_version_set_up, update, sign_in) and results[-1][1]:
         break  # nothing after it can work

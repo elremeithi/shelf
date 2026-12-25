@@ -70,6 +70,46 @@
         <activity android:name=".LoginActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".PairActivity" android:windowSoftInputMode="adjustResize" />
 
+        <!-- Widgets and shortcuts on the home screen. -->
+        <activity
+            android:name=".AddActivity"
+            android:exported="true"
+            android:label="Widgets and shortcuts"
+            android:parentActivityName=".BrowseActivity">
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".DoActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
+        <activity android:name=".WidgetSetupActivity" android:exported="false" android:excludeFromRecents="true" />
+        <service android:name=".WidgetList" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <receiver android:name=".Widgets$Apps" android:exported="false" android:label="Hub apps">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_apps" />
+        </receiver>
+        <receiver android:name=".Widgets$Server" android:exported="false" android:label="Server">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_server" />
+        </receiver>
+        <receiver android:name=".Widgets$Pihole" android:exported="false" android:label="Pi-hole">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pihole" />
+        </receiver>
+        <receiver android:name=".Widgets$Clip" android:exported="false" android:label="Clipboard">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clip" />
+        </receiver>
+        <receiver android:name=".Widgets$Sync" android:exported="false" android:label="Sync folders">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sync" />
+        </receiver>
+
         <!-- Clipboard sync with the S71 Hub. -->
         <activity android:name=".PromptActivity" android:label="Hub prompt" android:launchMode="singleTop"
             android:excludeFromRecents="true" android:taskAffinity="app.shelf.sync.prompt" />

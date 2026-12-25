@@ -1,14 +1,9 @@
 package app.shelf.sync;
 
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.Icon;
 import android.webkit.CookieManager;
 
 import org.json.JSONArray;
@@ -81,6 +76,9 @@ final class Hub {
 
     // ---------- requests as the web view ----------
 
+    /** The hub has no such page: it's older than this app, or it isn't a hub. */
+    static final class Missing extends IOException { Missing(String s) { super(s); } }
+
     static JSONObject call(String base, String method, String path, JSONObject body) throws IOException {
         HttpURLConnection con = (HttpURLConnection) new URL(base + path).openConnection();
         try {
@@ -103,7 +101,7 @@ final class Hub {
             InputStream in = st >= 400 ? con.getErrorStream() : con.getInputStream();
             JSONObject out;
             try { out = new JSONObject(in == null ? "{}" : new String(ClipClient.readAll(in, 4 << 20), StandardCharsets.UTF_8)); }
-            catch (org.json.JSONException e) { throw new IOException("This address is not an S71 Hub"); }
+            catch (org.json.JSONException e) { throw st == 404 ? new Missing("This address is not an S71 Hub, or the hub is too old for this app") : new IOException("This address is not an S71 Hub"); }
             if (st != 200) throw new IOException(out.optString("error", "The hub answered HTTP " + st));
             return out;
         } finally {
@@ -183,11 +181,10 @@ final class Hub {
         if (key != null) sp.edit().putInt("n:" + key, sp.getInt("n:" + key, 0) + 1).apply();
         all.sort((x, y) -> sp.getInt("n:" + y.key(), 0) - sp.getInt("n:" + x.key(), 0)); // ties keep the menu's order
         List<ShortcutInfo> list = new ArrayList<>();
-        StringBuilder sig = new StringBuilder();
+        StringBuilder sig = new StringBuilder("gold\n"); // another word here draws every icon again
         for (Item it : all.subList(0, Math.min(4, all.size()))) {
             sig.append(it.key()).append(it.name).append('\n');
-            list.add(new ShortcutInfo.Builder(c, "go-" + it.id).setShortLabel(it.name).setIcon(shortcutIcon(c, icon(c, it.id)))
-                    .setIntent(BrowseActivity.at(c, it.key())).setRank(list.size()).build());
+            list.add(Go.info(c, new Go.Target(it.key(), it.name, icon(c, it.id), Go.Kind.APP), list.size()));
         }
         if (sig.toString().equals(sp.getString("shortcuts", ""))) return;
         try {
@@ -195,21 +192,10 @@ final class Hub {
         } catch (Exception ignored) { } // some launchers have none
     }
 
-    private static Icon shortcutIcon(Context c, int res) {
-        int s = Ui.dp(c, 108), in = s * 33 / 100;
-        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
-        Canvas cv = new Canvas(b);
-        cv.drawColor(c.getColor(R.color.bg));
-        Drawable d = c.getDrawable(res).mutate();
-        d.setTint(c.getColor(R.color.accent));
-        d.setBounds(in, in, s - in, s - in);
-        d.draw(cv);
-        return Icon.createWithAdaptiveBitmap(b);
-    }
-
-    /** Forgets the menu and the shortcuts: signed out, or another hub. */
+    /** Forgets the menu and its shortcuts: signed out, or another hub. The ones on the home screen stay, and ask to sign in. */
     static void forget(Context c) {
         sp(c).edit().remove("me").remove("shortcuts").apply();
         try { c.getSystemService(ShortcutManager.class).removeAllDynamicShortcuts(); } catch (Exception ignored) { }
+        Widgets.forget(c);
     }
 }

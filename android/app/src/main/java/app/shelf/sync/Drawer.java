@@ -141,6 +141,7 @@ final class Drawer extends FrameLayout {
         row(R.drawable.ic_place, "Timeline recording", null, () -> a.startActivity(new Intent(a, TimelineActivity.class)));
         row(R.drawable.ic_cast, "Play on a TV", null, () -> a.tv.pick());
         row(R.drawable.ic_key, "Unlock the server", null, () -> a.startActivity(new Intent(a, UnlockActivity.class)));
+        row(R.drawable.ic_widgets, "Widgets and shortcuts", null, () -> a.startActivity(new Intent(a, AddActivity.class)));
 
         boolean first = true;
         for (String k : a.windows()) {
@@ -177,8 +178,9 @@ final class Drawer extends FrameLayout {
         LinearLayout h = Ui.row(a);
         h.setPadding(Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10));
         ImageView logo = new ImageView(a);
-        logo.setImageResource(R.drawable.ic_fg);
-        GradientDrawable g = Ui.rounded(a, R.color.accent, 0, 7);
+        logo.setImageResource(R.drawable.ic_launcher_fg);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{a.getColor(R.color.red), a.getColor(R.color.orange)});
+        g.setCornerRadius(Ui.dp(a, 7));
         logo.setBackground(g);
         logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         h.addView(logo, new LinearLayout.LayoutParams(Ui.dp(a, 32), Ui.dp(a, 32)));
@@ -257,6 +259,7 @@ final class Drawer extends FrameLayout {
         r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), here ? Ui.rounded(a, R.color.picked, 0, 6) : null, Ui.rounded(a, R.color.panel, 0, 6)));
         r.setSelected(here);
         if (tap != null) r.setOnClickListener(v -> { close(); tap.run(); });
+        if (tap != null && key != null && Go.find(a, key) != null) r.setOnLongClickListener(v -> { a.pin(key); return true; });
         list.addView(r, new LinearLayout.LayoutParams(-1, -2));
         return r;
     }

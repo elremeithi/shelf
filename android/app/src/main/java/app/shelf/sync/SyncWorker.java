@@ -70,6 +70,7 @@ public class SyncWorker extends Worker {
             PENDING.remove(p.id);
             STOP.remove(p.id);
             if (Prefs.server(ctx, p.serverId) == null) { LIVE.remove(p.id); continue; } // its server was removed
+            Widgets.sync(ctx);
             try {
                 SyncEngine.Result r = runPair(ctx, p);
                 boolean ok = r.fatal == null && r.failed == 0;
@@ -79,6 +80,7 @@ public class SyncWorker extends Worker {
             } finally {
                 LIVE.remove(p.id);
                 STOP.remove(p.id);
+                Widgets.sync(ctx);
             }
         }
         // Scheduled runs retry later on network failures; WorkManager backs off.

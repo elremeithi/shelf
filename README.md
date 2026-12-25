@@ -75,6 +75,17 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 - **To the PC:** Android lets apps read the clipboard only while they're open, so send with the **Send clipboard** tile in Quick Settings, Share → **Send to my PC** (text or a screenshot), or **Send my clipboard** in the app.
 - A quiet notification shows while the live connection runs. Allow the app to run in the background (the app offers it) so nothing arrives late.
 
+**Widgets and shortcuts** (menu → **Widgets and shortcuts**, or hold an empty spot on the home screen → Widgets → S71 Hub):
+
+- **Hub apps**: the hub's apps, each with its icon. Hold the widget to choose which it shows; hub pages and the phone's own functions can be in it too.
+- **Server**: processor, memory and storage, containers, disk temperature, alerts and downloads. In one row it shows the main figures only.
+- **Pi-hole**: how much was blocked in the last 24 hours, with **Pause 5 min** and **Turn on**.
+- **Clipboard**: what you copied on your other devices; a tap copies it on the phone, **Send** sends the phone's clipboard. One-time codes aren't shown there, only that there is one. The text stays in the app's memory and is never written to the phone's storage.
+- **Sync folders**: each folder's last sync, and **Sync now** for the ones that go both ways. Folders that move files off the phone are left to their schedule and their own button.
+- **Shortcuts**: one with its own icon for every app of the hub, every page of the hub and every function of the phone. Hold an entry in the menu, or use **Add to the home screen** in the page's own menu. Hold the app's icon for the four apps you use most.
+
+The Server and Pi-hole widgets need a hub with `/api/glance` (December 2026 or newer), and Unraid and Pi-hole connected to it. By themselves they ask about every half hour, when you unlock the phone and when you leave the app, and only at an https address: at a plain http one another network could pose as the hub and be handed your sign-in, so there they ask when you tap them or were just using the app.
+
 Build it with JDK 17+ and the Android SDK (platform 35):
 
 ```bash

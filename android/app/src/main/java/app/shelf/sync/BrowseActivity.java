@@ -73,6 +73,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private String cur = "";    // the web view that's showing
     private String wanted;      // the section to go to once signed in
+    private String later;       // the app a shortcut asked for, before the hub's menu was here
     private int windows;
     private long lastGone;
     private boolean front; // the app is what's on the screen
@@ -164,9 +165,19 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
             return true;
         }
         if (go == null) return false;
+        if (i.getBooleanExtra("tv", false)) {
+            if (cur.isEmpty()) open(home(), false);
+            ui.post(() -> tv.pick());
+            return true;
+        }
         String key = go;
         for (Prefs.Server s : Prefs.servers(this)) if (go.equals("srv:" + s.id) && Hub.isHubShelf(this, s)) key = "app:shelf";
-        if (!known(key)) return false;
+        if (!known(key)) {
+            // A shortcut to an app, but signed out, so there's no menu: it opens after the sign-in.
+            if (!base.isEmpty() && Hub.menu(this).isEmpty() && key.matches("app:[a-z0-9_-]{1,40}")) later = key;
+            else if (key.startsWith("app:")) Toast.makeText(this, "That app isn't in the hub's menu now", Toast.LENGTH_LONG).show();
+            return false;
+        }
         open(key, !cur.isEmpty());
         return true;
     }
@@ -185,6 +196,12 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         front = false;
         if (tv != null) tv.tvs.removeListener(this);
         CookieManager.getInstance().flush(); // so a sign-in made just now is kept
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!signedOut) Widgets.refreshIfOld(this, 1, true); // on the way to the home screen
     }
 
     @Override
@@ -286,17 +303,23 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         if (!w.at().isEmpty() && w.error.isEmpty()) m.getMenu().add(0, 2, 1, "Open in the browser");
         if (!w.hub()) m.getMenu().add(0, 3, 2, w.window() ? "Close this window" : "Close " + name(cur));
         if (cur.startsWith("srv:")) m.getMenu().add(0, 5, 3, "Server and login");
-        m.getMenu().add(0, 4, 4, "Mirror the whole screen to a TV");
+        String here = where();
+        if (!signedOut && Go.find(this, here) != null) m.getMenu().add(0, 6, 4, "Add to the home screen");
+        m.getMenu().add(0, 4, 5, "Mirror the whole screen to a TV");
         m.setOnMenuItemClickListener(x -> {
             if (x.getItemId() == 1) { if (w.error.isEmpty()) w.reload(); else w.go(w.target); }
             else if (x.getItemId() == 2) openOutside(Uri.parse(w.at()));
             else if (x.getItemId() == 3) close(w);
             else if (x.getItemId() == 5) Servers.edit(this);
+            else if (x.getItemId() == 6) pin(here);
             else tv.mirrorScreen();
             return true;
         });
         m.show();
     }
+
+    /** A shortcut to a section. The launcher asks before it adds one. */
+    void pin(String key) { Go.Target t = Go.find(this, key); if (t != null) Go.pin(this, t); }
 
     /** The title, the buttons and the page or the problem, for the section that's showing. */
     private void update() {
@@ -703,9 +726,14 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
                     if (!at.equals(base) || signedOut || isDestroyed()) return;
                     String was = Hub.me(this).toString();
                     Hub.saveMe(this, me);
-                    if (was.equals(Hub.me(this).toString())) return;
-                    Hub.used(this, null);
-                    update();
+                    String go = later;
+                    later = null;
+                    if (!was.equals(Hub.me(this).toString())) {
+                        Hub.used(this, null);
+                        Widgets.menu(this);
+                        update();
+                    }
+                    if (go != null && known(go)) open(go, true);
                 });
             } catch (Exception ignored) { } // the menu stays as it was; the page itself says what's wrong
         });
@@ -715,6 +743,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         JSONArray ids = new JSONArray();
         for (Hub.Item it : menu) ids.put(it.id);
         Hub.saveOrder(this, menu);
+        Widgets.menu(this);
         drawer.refresh();
         String at = base;
         Ui.IO.execute(() -> {
