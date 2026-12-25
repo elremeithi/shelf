@@ -37,8 +37,14 @@ public class MapAppsTest {
     private static final String OLD = "Current Location Manager state:\n  Location Listeners:\n  Active Records by Provider:\n    gps:\n"
             + "      UpdateRecord[gps org.ungoogled.android.apps.maps(10123 foreground) Request[ACCURACY_FINE gps requested=+1s0ms fastest=+1s0ms]]\n";
 
+    // Android 15, as it printed it during a drive with Vela Maps (android/e2e/maps.py)
+    private static final String REAL = "    gps provider:\n      service: ProviderRequest[@+1s0ms, HIGH_ACCURACY, WorkSource{10211 app.vela}]\n      listeners:\n"
+            + "        10211/app.vela/955B284F Request[@+1s0ms HIGH_ACCURACY, WorkSource{10211 app.vela}]\n"
+            + "      last location=Location[gps 37.765000,-122.430750 hAcc=5.0 et=+7m42s731ms alt=20.0 vAcc=0.5 vel=15.43332 sAcc=0.5 bear=0.0 bAcc=30.0]\n      identity=1000/android[GnssService]\n";
+
     @Test
     public void whoUsesGps() {
+        assertEquals(set("app.vela"), MapApps.users(REAL));
         assertEquals(set("app.shelf.sync", "com.waze"), MapApps.users(NOW));
         assertEquals(set("org.ungoogled.android.apps.maps"), MapApps.users(OLD));
         assertTrue(MapApps.users("").isEmpty());

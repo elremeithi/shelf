@@ -68,6 +68,15 @@ def shared_text():
     assert suggestions() == was + 1, suggestions()
     n = hub("GET", "/api/timeline/names?lat=37.7601&lon=-122.4201", cookie=phone.web)[0]["names"]
     assert n[0]["name"] == "The Bean", n
+    # Waze puts the name in a sentence, so it's shown first
+    sh("am start -a android.intent.action.SEND -t text/plain -n " + APP + "/.ClipSendActivity --es android.intent.extra.TEXT "
+       "'Use Waze to drive to Corner Books: https://waze.com/ul/h9q8yy7bj5e'")
+    tap(wait("Timeline: use this name for the place"), 3)
+    shot("from-waze")
+    assert there("Corner Books"), [x.text for x in screen()]
+    tap(wait("Save"), 4)
+    n = hub("GET", "/api/timeline/names?lat=37.7705&lon=-122.4205", cookie=phone.web)[0]["names"]
+    assert any(x["name"] == "Corner Books" for x in n), n
 
 
 def shizuku_runs():

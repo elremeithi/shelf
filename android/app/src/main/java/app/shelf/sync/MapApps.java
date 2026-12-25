@@ -66,10 +66,11 @@ final class MapApps {
         return "";
     }
 
-    private static final Pattern PROVIDER = Pattern.compile("^\\s*(\\w+) provider(?: \\[mock])?:\\s*$");
-    private static final Pattern ASKS = Pattern.compile("^\\s*\\d+/([\\w.]+)(?:\\[[^]]*])?/\\S+ .*Request\\[@"); // Android 12 and later
+    // Android is stricter than Java here: a } or ] that means itself needs its backslash.
+    private static final Pattern PROVIDER = Pattern.compile("^\\s*(\\w+) provider(?: \\[mock\\])?:\\s*$");
+    private static final Pattern ASKS = Pattern.compile("^\\s*\\d+/([\\w.]+)(?:\\[[^\\]]*\\])?/\\S+ .*Request\\[@"); // Android 12 and later
     private static final Pattern RECORD = Pattern.compile("UpdateRecord\\[(?:gps|fused) ([\\w.]+)");         // before
-    private static final Pattern FOR = Pattern.compile("ProviderRequest\\[@.*WorkSource\\{([^}]*)}");          // for whom GPS runs
+    private static final Pattern FOR = Pattern.compile("ProviderRequest\\[@.*WorkSource\\{([^}]*)\\}");          // for whom GPS runs
 
     /** The apps that ask for GPS positions now, in what "dumpsys location" prints. */
     static Set<String> users(String dump) {
