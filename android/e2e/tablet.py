@@ -19,14 +19,19 @@ ASK = """JSON.stringify({at: location.href, wide: innerWidth, ua: navigator.user
   phone: performance.getEntriesByType('resource').some(r => /\\/module\\/mobile\\//.test(r.name))})"""
 
 
-def page():
-    """What Fastmail's page in the app says of itself"""
+def connect():
+    """A line to Fastmail's page in the app"""
     pid = sh(f"pidof {APP}").split()[0]
     adb("forward", "tcp:9223", f"localabstract:webview_devtools_remote_{pid}")
     with urllib.request.urlopen("http://127.0.0.1:9223/json", timeout=20) as r:
-        tabs = [t for t in json.load(r) if "fastmail.com" in t["url"]]
+        tabs = [t for t in json.load(r) if t["type"] == "page" and "fastmail.com" in t["url"]]  # its service worker is listed too
     assert len(tabs) == 1, tabs
-    ws = websocket.create_connection(tabs[0]["webSocketDebuggerUrl"], timeout=20, suppress_origin=True)
+    return websocket.create_connection(tabs[0]["webSocketDebuggerUrl"], timeout=20, suppress_origin=True)
+
+
+def page():
+    """What Fastmail's page in the app says of itself"""
+    ws = connect()
     ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": ASK}}))
     while True:
         m = json.loads(ws.recv())
@@ -103,8 +108,7 @@ def keeps():
 
 def links():
     """A link to elsewhere opens in the browser, not here"""
-    ws = json.load(urllib.request.urlopen("http://127.0.0.1:9223/json", timeout=20))
-    ws = websocket.create_connection(next(t["webSocketDebuggerUrl"] for t in ws if "fastmail.com" in t["url"]), timeout=20, suppress_origin=True)
+    ws = connect()
     for i, js in enumerate(("window.open('https://example.com/new')", "location.href='https://example.com/same'")):
         ws.send(json.dumps({"id": 9 + i, "method": "Runtime.evaluate", "params": {"expression": js, "userGesture": True}}))
         time.sleep(4)
