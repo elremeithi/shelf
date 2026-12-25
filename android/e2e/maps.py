@@ -12,7 +12,7 @@ import json, re, sys, time
 APK, VELA, SHIZUKU, SHOTS = sys.argv[1:5]
 sys.argv = [sys.argv[0], APK, APK, APK, SHOTS]
 import phone
-from phone import APP, adb, hub, key, menu, screen, scroll_to, sh, shot, step, tap, there, wait
+from phone import APP, adb, hub, key, menu, screen, scroll_to, sh, shot, step, tap, there, wait, write
 
 TO = "Dolores Park, San Francisco"
 FROM = (37.7650, -122.4350)
@@ -47,6 +47,15 @@ def installed():
     adb("install", "-g", APK, timeout=180)
     phone.fresh()
     phone.sign_in()
+
+
+def signed_in():
+    """The phone's own sign-in, which sends to the Timeline"""
+    menu("Clipboard sync")
+    write([n for n in screen() if n.cls == "EditText"][2], phone.PASS)
+    tap(scroll_to("Sign in"), 6)
+    shot("signed-in")
+    assert any(s.get("app") for s in hub("GET", "/api/sessions", cookie=phone.web)[0]["sessions"]), "the phone isn't in the hub's list as an app"
 
 
 def shared_text():
@@ -134,6 +143,6 @@ def brought_over():
 
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
-for f in (installed, phone.clipboard_sync, shared_text, shizuku_runs, vela_drives, brought_over):
+for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over):
     step(f)
 phone.finish()

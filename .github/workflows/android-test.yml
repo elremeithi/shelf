@@ -5,7 +5,8 @@ name: android tests
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["android/**", ".github/workflows/android-test.yml"]
+    # maps.py and tablet.py have workflows of their own
+    paths: ["android/**", "!android/e2e/maps.py", "!android/e2e/tablet.py", ".github/workflows/android-test.yml"]
   workflow_dispatch:
 permissions:
   contents: read
