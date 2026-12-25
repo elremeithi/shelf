@@ -156,7 +156,7 @@ def many():
     note_ = sh("dumpsys notification --noredact | grep -c 'Delete these too' || true").strip()
     assert note_ != "0", "no notification"
     tap(scroll_to("Delete these too\\?"), 2)
-    wait("5 files are gone from the phone but still on the server.*|(?s)5 files are gone from the phone.*")
+    wait("(?s)5 files are gone from the phone but still on the server.*")
     shot("question")
     tap(wait("(?i)bring them back"), 3)
     end = time.time() + 60
