@@ -1,0 +1,67 @@
+# Only on a work branch: what Android answers to the shell about Google's apps, to write the parsers from.
+name: probe
+on:
+  push:
+    branches: ["claude/privacy-check"]
+    paths: [".github/workflows/probe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix: { api: ["34", "35", "36", "37.0"] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Start a phone with the Play Store
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sm="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$sm/sdkmanager" --licenses >/dev/null || true
+          "$sm/sdkmanager" --list 2>/dev/null | grep "system-images;android-3[4-9].*x86_64" | awk '{print $1}' | sort -u
+          img="$("$sm/sdkmanager" --list 2>/dev/null | grep -o "system-images;android-${{ matrix.api }};google_apis_playstore[a-z0-9_]*;x86_64" | sort | head -1)"
+          echo "image: $img"; [ -n "$img" ]
+          "$sm/sdkmanager" emulator platform-tools "$img" >/dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sm/avdmanager" create avd -n phone -k "$img" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 3 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 500 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 60
+      - name: Ask it
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          mkdir -p "$RUNNER_TEMP/o"; cd "$RUNNER_TEMP/o"
+          a() { f="$1"; shift; timeout 60 adb shell "$@" > "$f" 2>&1 || echo "exit $?" >> "$f"; }
+          a id id; a getprop getprop; a packages 'pm list packages -f -U -i'; a system 'pm list packages -s'
+          for p in com.google.android.gms com.android.vending com.google.android.googlequicksearchbox com.google.android.gsf com.google.android.inputmethod.latin; do
+            a "package.$p" "dumpsys package $p | cut -c1-400"
+            a "appops.$p" "cmd appops get $p"; a "ops.$p" "dumpsys appops --package $p"
+          done
+          a appops-help 'dumpsys appops -h'; a appops-cmd-help 'cmd appops help'
+          a history 'dumpsys appops --history --package com.google.android.gms --include-discrete 20'
+          a discrete 'dumpsys appops --op-data --package com.google.android.gms'
+          a netstats 'dumpsys netstats --uid'; a netstats-plain 'dumpsys netstats | head -400'
+          for s in secure global system; do a "settings-$s" "settings list $s"; done
+          a role 'dumpsys role'; a account 'dumpsys account'; a content 'dumpsys content | head -400'
+          a bmgr 'bmgr enabled; bmgr list transports; dumpsys backup | head -80'
+          a location 'dumpsys location | head -400'; a policy 'dumpsys device_policy | head -120'
+          a idle 'dumpsys deviceidle whitelist'; a autofill 'dumpsys autofill | head -60'; a credential 'dumpsys credential | head -60'
+          a sensors 'dumpsys sensorservice | head -300'; a voice 'dumpsys voiceinteraction | head -80'
+          a notif 'dumpsys notification --noredact | grep -i -A12 "listeners" | head -120'
+          a gps 'ls -l /vendor/etc/gnss /vendor/etc/gps* /etc/gps* /product/etc/gps*; cat /vendor/etc/gps_debug.conf /etc/gps_debug.conf /vendor/etc/gnss/gps.conf'
+          a connectivity 'dumpsys connectivity | head -150'; a netstack 'dumpsys network_stack | head -80'; a timedetect 'dumpsys network_time_update_service; dumpsys time_detector | head -60'
+          a rkp 'dumpsys android.security.remoteprovisioning; getprop | grep -i rkp; cmd remote_provisioning list'
+          a permissions 'dumpsys package permission android.permission.INTERNET | head -40; pm list permission-groups'
+          a jobs 'dumpsys jobscheduler | grep -c "com.google.android.gms"'
+          a usage 'dumpsys usagestats | head -5'; a health 'cmd health_connect help; dumpsys healthconnect | head -20'; a cb 'dumpsys clipboard | head -40'
+          a safety 'cmd package list features | head -80'
+          ls -l
+      - name: Its answers
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP" && tar cJf o.tar.xz o && ls -l o.tar.xz
+          echo "ANSWERS"; base64 -w 4000 o.tar.xz; echo "END OF ANSWERS"
