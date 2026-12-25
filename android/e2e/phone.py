@@ -61,13 +61,13 @@ def match(n, what, cls=None):
     return (cls is None or n.cls == cls) and any(re.fullmatch(what, s.strip()) for s in (n.text, n.desc) if s)
 
 
-def wait(what, t=40, cls=None):
-    """The first thing on the screen whose text or description is `what`."""
+def wait(what, t=40, cls=None, ours=True):
+    """The first thing on the screen whose text or description is `what`; with ours=False not one of the app's own."""
     end = time.time() + t
     while True:
         nodes = screen()
         for n in nodes:
-            if match(n, what, cls):
+            if match(n, what, cls) and (ours or n.pkg != APP):
                 return n
         if time.time() > end:
             raise RuntimeError(f"{what!r} isn't on the screen, which has: " + "; ".join(dict.fromkeys(n.text or n.desc for n in nodes if n.text or n.desc))[:900])
@@ -87,14 +87,18 @@ def scroll_to(what, tries=8):
     def seen():
         return next((n for n in screen() if match(n, what) and n.box[3] - n.box[1] > 8), None)
 
+    w, h = size()
+    low = None
     for _ in range(tries):
         n = seen()
         while n:  # a list that still glides would put the tap somewhere else
             time.sleep(.4)
             was, n = n, seen()
             if n and n.box == was.box:
-                return n
-        w, h = size()
+                if n.box[3] < h - 130 or n.box == low:  # behind Android's own bar at the bottom a tap may not arrive
+                    return n
+                low = n.box
+                break
         sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 900")
         time.sleep(1)
     raise RuntimeError(f"{what!r} isn't there, also further down")
@@ -422,21 +426,35 @@ def add(what):
     """Adds a shortcut or widget with the app's own button, and says yes to Android's question."""
     menu("Widgets and shortcuts")
     tap(scroll_to("Add " + what, 14), 3)
+    yes = wait("(?i)add to home screen|add automatically|add", 30, cls="Button", ours=False)
     shot("add-" + what.lower().replace(" ", "-"))
-    tap(wait("(?i)add to home screen|add automatically|add", 20, cls="Button"), 3)
+    tap(yes, 3)
 
 
 def at_home(what):
-    """Finds it on the home screen, perhaps on a page further right."""
-    key("KEYCODE_HOME", 2)
-    w, h = size()
-    for _ in range(5):
-        n = next((n for n in screen() if match(n, what)), None)
-        if n:
-            return n
-        sh(f"input swipe {w * 9 // 10} {h // 2} {w // 10} {h // 2} 300")
-        time.sleep(1.5)
-    raise RuntimeError(f"{what!r} isn't on the home screen: " + "; ".join(map(repr, screen()))[:1500])
+    """Finds it on the home screen, on any of its pages."""
+    pages = []
+    for last in (False, True):
+        # After something new was added, the first press shows the page it's on. The second goes to the first page.
+        key("KEYCODE_HOME", 3)
+        key("KEYCODE_HOME", 2)
+        w, h = size()
+        pages = []
+        for i in range(6):
+            nodes = screen()
+            n = next((n for n in nodes if match(n, what)), None)
+            if n:
+                return n
+            here = [n.text or n.desc for n in nodes if n.text or n.desc]
+            if pages and pages[-1] == here:  # there's no further page
+                break
+            pages.append(here)
+            if last:
+                shot(f"home-page-{i + 1}")
+            sh(f"input swipe {w * 9 // 10} {h // 2} {w // 10} {h // 2} 300")
+            time.sleep(1.5)
+    print("widgets that Android knows of:", re.sub(r"\s+", " ", sh(f"dumpsys appwidget | grep -E 'provider=.*{APP}|host=|views=' | tail -40", check=False))[:3000])
+    raise RuntimeError(f"{what!r} isn't on the home screen, whose pages have: " + " | ".join("; ".join(p) for p in pages)[:1500])
 
 
 def shortcuts():
