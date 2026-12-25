@@ -42,18 +42,21 @@ def bin_():
     return sorted(p.name for p in DATA.glob(".s71-trash/*/*"))
 
 
-def sync(says):
-    """Sync now, until it's done and says this"""
-    was = next((n.text for n in screen() if n.text.startswith("Last sync")), "")
-    tap(scroll_to("Sync now"), 1)
+def done(*parts):
+    """Waits until no sync runs and the last one says all of these"""
     end = time.time() + 60
     while True:
         now = next((n.text for n in screen() if n.text.startswith("Last sync")), "")
-        if now.split(": ", 1)[-1] == says and there("Sync now"):
+        if all(p in now for p in parts) and there("Sync now"):
             return
         if time.time() > end:
-            raise RuntimeError(f"it says {now!r} (before: {was!r}), not {says!r}")
+            raise RuntimeError(f"it says {now!r}, not {parts}")
         time.sleep(1)
+
+
+def sync(*parts):
+    tap(scroll_to("Sync now"), 1)
+    done(*parts)
 
 
 def connect():
@@ -110,12 +113,19 @@ def pair():
 
 def first():
     """The first sync brings both sides together, with the pictures of notes"""
-    sync("9 uploaded, 3 downloaded")
+    done("9 uploaded, 3 downloaded")  # it starts by itself once the folder is added
     want = sorted([f"n{i}.md" for i in range(8)] + ["Trip/hotel.md", "Trip/plan.md", "Trip/.attachments.12/map.png"])
-    assert [f for f in here() if "call" not in f] == sorted(want + [".hidden.md"]), here()
-    print("Android keeps '10:30 call.md' as", [f for f in here() if "call" in f])
-    assert sorted(server()) == sorted(want + ["10:30 call.md", "Trip/.other/x.txt"]), server()
+    assert here() == sorted(want + [".hidden.md", "10_30 call.md"]), here()
+    assert server() == sorted(want + ["10:30 call.md", "Trip/.other/x.txt"]), server()
     assert sh(f"cat {HERE}/Trip/.attachments.12/map.png") == "a map"
+    sync("Up to date")
+
+
+def names():
+    """A name Android can't hold stays one file, also after an edit on the phone"""
+    note("10_30 call.md", "minutes, longer")
+    sync("1 uploaded")
+    assert (SERVER / "10:30 call.md").read_text() == "minutes, longer" and "10_30 call.md" not in server(), server()
 
 
 def deleted():
@@ -123,31 +133,17 @@ def deleted():
     sh(f"rm {HERE}/n0.md")
     (SERVER / "n1.md").unlink()
     was = here()
-    time.sleep(61)  # what the app itself just wrote under another name counts as a new file, which waits a minute
-    sync_any("1 removed from phone", "1 moved to the server's trash")
+    sync("1 removed from phone", "1 moved to the server's trash")
     assert "n0.md" not in server() and bin_().count("n0.md") == 1, (server(), bin_())
     assert "n1.md" not in here() and len(here()) == len(was) - 1, here()
     assert "10:30 call.md" in server(), server()
-
-
-def sync_any(*parts):
-    """Sync now, until the line has all of these"""
-    tap(scroll_to("Sync now"), 1)
-    end = time.time() + 60
-    while True:
-        now = next((n.text for n in screen() if n.text.startswith("Last sync")), "")
-        if all(p in now for p in parts) and there("Sync now"):
-            return
-        if time.time() > end:
-            raise RuntimeError(f"it says {now!r}, not {parts}")
-        time.sleep(1)
 
 
 def folder():
     """A folder deleted here is gone there too, once nothing is left in it"""
     shutil.rmtree(SERVER / "Trip/.other")
     sh(f"rm -r {HERE}/Trip")
-    sync_any("3 moved to the server's trash")
+    sync("3 moved to the server's trash")
     assert not (SERVER / "Trip").exists(), server()
     assert bin_().count("map.png") == 1, bin_()
 
@@ -155,7 +151,7 @@ def folder():
 def many():
     """Many at once: it asks, and No brings them back"""
     sh(f"rm {HERE}/n2.md {HERE}/n3.md {HERE}/n4.md {HERE}/n5.md {HERE}/n6.md")
-    sync_any("5 deletions wait for your answer")
+    sync("5 deletions wait for your answer")
     assert "n2.md" in server(), server()
     note_ = sh("dumpsys notification --noredact | grep -c 'Delete these too' || true").strip()
     assert note_ != "0", "no notification"
@@ -174,7 +170,7 @@ def many():
 def yes():
     """Many at once: Yes puts them in the server's trash"""
     sh(f"rm {HERE}/n2.md {HERE}/n3.md {HERE}/n4.md {HERE}/n5.md {HERE}/n6.md")
-    sync_any("5 deletions wait for your answer")
+    sync("5 deletions wait for your answer")
     tap(scroll_to("Delete these too\\?"), 2)
     tap(wait("(?i)delete them too"), 3)
     end = time.time() + 60
@@ -184,7 +180,7 @@ def yes():
     assert "n7.md" in server() and bin_().count("n2.md") == 1, (server(), bin_())
 
 
-for f in (connect, pair, first, deleted, folder, many, yes):
+for f in (connect, pair, first, names, deleted, folder, many, yes):
     step(f)
 bad = [d for d, why in phone.results if why]
 print(f"\n{len(phone.results) - len(bad)} of {len(phone.results)} fine" + ("" if not bad else "; not: " + "; ".join(bad)))

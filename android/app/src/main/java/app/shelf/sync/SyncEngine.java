@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -164,6 +165,7 @@ public class SyncEngine {
         status("Reading the phone folder");
         Map<String, LocalStore.Item> files = local.list(tree.pictures);
         Map<String, StateStore.Rec> prev = state.load(pairId);
+        matchNames(files, tree, prev);
         Gone gone = gone(files, tree, prev, made);
         Set<String> emptied = new TreeSet<>();
         Map<String, StateStore.Rec> next = new HashMap<>(prev);
@@ -203,7 +205,7 @@ public class SyncEngine {
                         next.put(p, rec(l, l.size, l.mtime));
                     } else {
                         status(i + " of " + all.size() + ": downloading " + p);
-                        next.put(p, rec(download(root, p, r), r[0], r[1]));
+                        next.put(p, rec(download(root, p, r, next), r[0], r[1]));
                     }
                 } else if (l != null) {
                     // On the phone only. If it was synced before, the server copy was deleted there.
@@ -215,7 +217,7 @@ public class SyncEngine {
                             local.delete(l);
                             res.deletedLocal++;
                             next.remove(p);
-                            for (String d = parent(p); !d.isEmpty(); d = parent(d)) if (!tree.dirs.contains(d)) emptied.add(d);
+                            for (String d = parent(p); !d.isEmpty(); d = parent(d)) if (!tree.dirs.contains(d)) emptied.add(phoneNames.containsKey(p) ? LocalStore.phoneName(d) : d);
                         }
                         if (deletions != Deletions.BRING_BACK) continue;
                     }
@@ -233,7 +235,7 @@ public class SyncEngine {
                         if (gone.passPhone) {
                             status("Deleted on the phone, so on the server too: " + p);
                             int folders = 0;
-                            for (String d = parent(p); !d.isEmpty() && !local.hasFolder(d); d = parent(d)) folders++;
+                            for (String d = parent(p); !d.isEmpty() && !local.hasFolder(d) && !local.hasFolder(LocalStore.phoneName(d)); d = parent(d)) folders++;
                             if (client.trash(join(root, p), r[0], r[1], folders)) {
                                 res.deletedServer++;
                                 next.remove(p);
@@ -242,7 +244,7 @@ public class SyncEngine {
                         if (deletions != Deletions.BRING_BACK) continue;
                     }
                     status(i + " of " + all.size() + ": downloading " + p);
-                    next.put(p, rec(download(root, p, r), r[0], r[1]));
+                    next.put(p, rec(download(root, p, r, next), r[0], r[1]));
                 } else {
                     next.remove(p); // gone on both sides
                 }
@@ -258,6 +260,42 @@ public class SyncEngine {
         deepest.sort((a, b) -> b.length() - a.length());
         for (String d : deepest) local.removeFolderIfEmpty(d);
         return conflicts;
+    }
+
+    /** Server files the phone keeps under another name: server path -> phone path. */
+    private final Map<String, String> phoneNames = new HashMap<>();
+    private final Set<String> onPhone = new HashSet<>(); // the phone's own names, as listed
+
+    /**
+     * Lists the phone's "10_30 call.md" as the server's "10:30 call.md", so that they're one file. Those
+     * synced before come first: a new file on the server never takes the place of one that's there.
+     */
+    private void matchNames(Map<String, LocalStore.Item> files, ShelfClient.Tree tree, Map<String, StateStore.Rec> prev) {
+        phoneNames.clear();
+        onPhone.clear();
+        onPhone.addAll(files.keySet());
+        Set<String> synced = new TreeSet<>(), rest = new TreeSet<>(tree.files.keySet()), taken = new HashSet<>();
+        for (Map.Entry<String, StateStore.Rec> e : prev.entrySet()) (e.getValue().localSize == StateStore.Rec.LEFT ? rest : synced).add(e.getKey());
+        rest.removeAll(synced);
+        for (Set<String> names : List.of(synced, rest)) {
+            for (String p : names) if (LocalStore.phoneName(p).equals(p)) taken.add(p);
+            for (String p : names) {
+                String here = LocalStore.phoneName(p);
+                if (here.equals(p) || files.containsKey(p) || !taken.add(here)) continue;
+                phoneNames.put(p, here);
+                LocalStore.Item f = files.remove(here);
+                if (f != null) files.put(p, f);
+            }
+        }
+    }
+
+    /** A name for a copy of p on the phone, where p itself is the name of another file. */
+    private String free(String p, Map<String, StateStore.Rec> next) {
+        int dot = p.lastIndexOf('.'), cut = dot > p.lastIndexOf('/') + 1 ? dot : p.length();
+        for (int i = 1; ; i++) {
+            String q = p.substring(0, cut) + " (" + i + ")" + p.substring(cut);
+            if (!onPhone.contains(q) && !next.containsKey(q)) return q;
+        }
     }
 
     // ---- deletions -----------------------------------------------------------
@@ -329,7 +367,7 @@ public class SyncEngine {
         res.uploaded++;
         res.bytes += l.size;
         res.conflicts++;
-        if (!u.duplicate) next.put(p, rec(download(root, p, r), r[0], r[1]));
+        if (!u.duplicate) next.put(p, rec(download(root, p, r, next), r[0], r[1]));
     }
 
     private boolean sameContent(String root, String p, LocalStore.Item l) throws IOException {
@@ -349,18 +387,23 @@ public class SyncEngine {
                 (done, total) -> listener.onFile(path, done, total), cancel);
     }
 
-    private LocalStore.Item download(String root, String p, long[] r) throws IOException {
-        long have = local.partialSize(p);
+    private LocalStore.Item download(String root, String p, long[] r, Map<String, StateStore.Rec> next) throws IOException {
+        boolean copy = phoneNames.containsValue(p); // another file has this name on the phone
+        String here = copy ? free(p, next) : phoneNames.containsKey(p) ? phoneNames.get(p) : p;
+        long have = local.partialSize(here);
         if (have > r[0]) have = 0;
-        try (OutputStream out = local.openPartial(p, have > 0)) {
+        try (OutputStream out = local.openPartial(here, have > 0)) {
             final String path = p;
             client.download(join(root, p), have, r[0], out, (done, total) -> listener.onFile(path, done, total), cancel);
         }
-        LocalStore.Item f = local.commitPartial(p);
+        LocalStore.Item f = local.commitPartial(here);
         res.downloaded++;
         res.bytes += r[0];
-        // Under another name on the phone, this one is missing there without anyone having deleted it.
-        return f.path.equals(p) ? f : new LocalStore.Item(p, StateStore.Rec.LEFT, 0, null);
+        if (f.path.equals(here) && !copy) return f;
+        // The name was taken ("A.md" next to "a.md"), so it's a copy: this name isn't missing on the phone
+        // because someone deleted it, and the copy isn't a new file for the server.
+        next.put(f.path, new StateStore.Rec(f.size, f.mtime, StateStore.Rec.LEFT, 0));
+        return new LocalStore.Item(p, StateStore.Rec.LEFT, 0, null);
     }
 
     // ---- helpers -------------------------------------------------------------

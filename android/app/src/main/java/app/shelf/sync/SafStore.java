@@ -31,6 +31,7 @@ public class SafStore implements LocalStore {
     private final Uri tree;
     private final String rootId;
     private final Map<String, String> dirs = new HashMap<>();   // relative dir path ("" = root) -> document id
+    private final Map<String, String> made = new HashMap<>();   // a folder made since the list, if the phone gave it another name
     private final Map<String, String> files = new HashMap<>();  // relative file path -> document id
     private final Map<String, String> parts = new HashMap<>();  // relative file path -> partial download id
     private final Map<String, Long> partSizes = new HashMap<>();
@@ -46,7 +47,7 @@ public class SafStore implements LocalStore {
 
     @Override
     public Map<String, Item> list(boolean notePictures) throws IOException {
-        dirs.clear(); files.clear(); parts.clear(); partSizes.clear();
+        dirs.clear(); made.clear(); files.clear(); parts.clear(); partSizes.clear();
         whole = true;
         Map<String, Item> out = new TreeMap<>();
         dirs.put("", rootId);
@@ -109,12 +110,22 @@ public class SafStore implements LocalStore {
         if (id != null) return id;
         int slash = rel.lastIndexOf('/');
         String parent = ensureDir(slash < 0 ? "" : rel.substring(0, slash));
-        Uri made = DocumentsContract.createDocument(cr, doc(parent), Document.MIME_TYPE_DIR, rel.substring(slash + 1));
-        if (made == null) throw new IOException("Cannot create folder " + rel + " on the phone");
-        id = DocumentsContract.getDocumentId(made);
+        Uri dir = DocumentsContract.createDocument(cr, doc(parent), Document.MIME_TYPE_DIR, rel.substring(slash + 1));
+        if (dir == null) throw new IOException("Cannot create folder " + rel + " on the phone");
+        id = DocumentsContract.getDocumentId(dir);
         dirs.put(rel, id);
+        try (Cursor c = cr.query(doc(id), COLS, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(1) != null) made.put(rel, inside(realDir(slash < 0 ? "" : rel.substring(0, slash)), c.getString(1)));
+        }
         return id;
     }
+
+    private String realDir(String rel) {
+        String real = made.get(rel);
+        return real == null ? rel : real;
+    }
+
+    private static String inside(String dir, String name) { return dir.isEmpty() ? name : dir + "/" + name; }
 
     private static String parentOf(String rel) { int i = rel.lastIndexOf('/'); return i < 0 ? "" : rel.substring(0, i); }
 
@@ -159,9 +170,9 @@ public class SafStore implements LocalStore {
         files.put(path, newId);
         try (Cursor c = cr.query(doc(newId), COLS, null, null, null)) {
             if (c != null && c.moveToFirst()) {
-                // "a:b.md" becomes "a_b.md" on the phone, and "A.md" next to "a.md" becomes "A (1).md".
-                String name = c.getString(1), dir = parentOf(path);
-                return new Item(name == null ? path : dir.isEmpty() ? name : dir + "/" + name, c.getLong(3), c.getLong(4), newId);
+                // "A.md" next to "a.md" becomes "A (1).md".
+                String name = c.getString(1);
+                return new Item(name == null ? path : inside(realDir(parentOf(path)), name), c.getLong(3), c.getLong(4), newId);
             }
         }
         throw new IOException("Cannot read back " + path);

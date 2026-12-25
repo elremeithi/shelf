@@ -219,7 +219,7 @@ public class MainActivity extends Activity {
     private void refreshStatus() {
         StringBuilder sig = new StringBuilder();
         for (Holder h : holders) {
-            h.held.setVisibility(View.GONE);
+            boolean held = false;
             SyncWorker.Live live = SyncWorker.LIVE.get(h.id);
             if (live == null && SyncWorker.PENDING.contains(h.id)) {
                 h.status.setText("Starting… (waits for a network connection)");
@@ -242,10 +242,11 @@ public class MainActivity extends Activity {
                 sig.append(p.lastRun);
                 h.status.setText(p.lastRun == 0 ? "Not synced yet" : "Last sync " + Ui.ago(p.lastRun) + ": " + p.lastResult);
                 h.status.setTextColor(Ui.color(this, p.lastOk ? R.color.dim : R.color.danger));
-                if (p.held() > 0) h.held.setVisibility(View.VISIBLE);
+                held = p.held() > 0;
                 h.bar.setVisibility(View.GONE);
                 h.sync.setText("Sync now");
             }
+            h.held.setVisibility(held ? View.VISIBLE : View.GONE); // once: hiding it in between makes the screen restless
         }
         shown = sig.toString();
     }

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.Assert.*;
@@ -322,14 +323,51 @@ public class SyncEngineTest {
     }
 
     @Test
-    public void aNameThePhoneCannotHoldIsNotDeleted() throws Exception {
+    public void aNameThePhoneCannotHoldStaysOneFile() throws Exception {
         needTrash();
         for (int i = 0; i < 9; i++) put(srv(""), "n" + i + ".md", ("note " + i).getBytes(), OLD);
         put(srv(""), "10:30 call.md", "minutes".getBytes(), OLD);
+        put(srv(""), "Trip: Rome/what?.md", "the plan".getBytes(), OLD);
+        assertEquals(11, sync(SyncEngine.Deletions.SETTLE).downloaded);
+        File call = new File(phone, "10_30 call.md"), plan = new File(phone, "Trip_ Rome/what_.md");
+        assertEquals("minutes", text(call));
+        assertEquals("the plan", text(plan));
+        for (int i = 0; i < 2; i++) assertEquals("Up to date", sync(SyncEngine.Deletions.PASS).summary());
+
+        // Edited here, edited there, deleted here, deleted there: always under the server's name.
+        put(phone, "10_30 call.md", "minutes, longer".getBytes(), OLD + 60_000);
+        put(srv(""), "Trip: Rome/what?.md", "a new plan".getBytes(), OLD + 60_000);
+        assertEquals("1 uploaded, 1 downloaded", sync(SyncEngine.Deletions.PASS).summary());
+        assertEquals("minutes, longer", text(srv("10:30 call.md")));
+        assertEquals("a new plan", text(plan));
+        assertTrue(call.delete());
+        assertTrue(srv("Trip: Rome/what?.md").delete());
+        assertTrue(srv("Trip: Rome").delete());
+        assertEquals("1 removed from phone, 1 moved to the server's trash", sync(SyncEngine.Deletions.PASS).summary());
+        assertEquals(9, names(srv("")).size());
+        assertEquals(9, phone.list().length);
+        assertEquals("Up to date", sync(SyncEngine.Deletions.PASS).summary());
+    }
+
+    @Test
+    public void twoNamesThatAreOneOnThePhone() throws Exception {
+        needTrash();
+        for (int i = 0; i < 9; i++) put(srv(""), "n" + i + ".md", ("note " + i).getBytes(), OLD);
+        put(srv(""), "a:b.md", "colon".getBytes(), OLD);
+        put(srv(""), "a?b.md", "question".getBytes(), OLD);
         sync(SyncEngine.Deletions.SETTLE);
-        assertEquals("minutes", text(new File(phone, "10_30 call.md")));
-        for (int i = 0; i < 2; i++) assertEquals(0, sync(SyncEngine.Deletions.PASS).deletedServer);
-        assertTrue(srv("10:30 call.md").exists());
+        for (int i = 0; i < 2; i++) assertEquals("Up to date", sync(SyncEngine.Deletions.PASS).summary());
+        put(srv(""), "a*b.md", "star".getBytes(), OLD); // comes before the others, and doesn't take their place
+        put(srv(""), "a_b.md", "plain".getBytes(), OLD);
+        sync(SyncEngine.Deletions.PASS);
+        for (int i = 0; i < 2; i++) assertEquals("Up to date", sync(SyncEngine.Deletions.PASS).summary());
+        assertEquals(13, names(srv("")).size());
+        assertEquals(13, names(phone).size());
+        String[] want = {"a:b.md", "colon", "a?b.md", "question", "a*b.md", "star", "a_b.md", "plain"};
+        for (int i = 0; i < want.length; i += 2) assertEquals(want[i + 1], text(srv(want[i])));
+        TreeSet<String> here = new TreeSet<>();
+        for (String n : names(phone)) if (n.startsWith("a")) here.add(text(new File(phone, n)));
+        assertEquals(new TreeSet<>(List.of("colon", "question", "star", "plain")), here);
     }
 
     @Test
@@ -418,7 +456,7 @@ public class SyncEngineTest {
         public InputStream open(LocalStore.Item f) throws IOException { return new FileInputStream((File) f.handle); }
 
         File part(String p) {
-            File f = new File(root, p);
+            File f = new File(root, LocalStore.phoneName(p));
             return new File(f.getParentFile(), "." + f.getName() + ".shelfpart");
         }
 
@@ -429,15 +467,13 @@ public class SyncEngineTest {
             return new FileOutputStream(part(p), append);
         }
 
+        // As Android does: a name it can't hold gets another one, and one that's taken a number.
         public LocalStore.Item commitPartial(String p) throws IOException {
-            File f = new File(root, p);
-            if (p.contains(":")) { // as Android does with a name it can't hold
-                f = new File(root, p.replace(':', '_'));
-                Files.move(part(p).toPath(), f.toPath());
-                return new LocalStore.Item(p.replace(':', '_'), f.length(), f.lastModified(), f);
-            }
+            String q = LocalStore.phoneName(p);
+            for (int i = 1; !new File(root, p).exists() && new File(root, q).exists(); i++) q = LocalStore.phoneName(p).replaceFirst("(\\.[^./]*)?$", " (" + i + ")$1");
+            File f = new File(root, q);
             Files.move(part(p).toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            return new LocalStore.Item(p, f.length(), f.lastModified(), f);
+            return new LocalStore.Item(q, f.length(), f.lastModified(), f);
         }
 
         public void delete(LocalStore.Item f) throws IOException {
