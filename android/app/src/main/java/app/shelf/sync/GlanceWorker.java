@@ -29,8 +29,9 @@ public class GlanceWorker extends Worker {
 
     static void plan(Context c) {
         WorkManager wm = WorkManager.getInstance(c);
-        if (Widgets.parts(c).isEmpty()) { wm.cancelUniqueWork("glance"); return; }
-        wm.enqueueUniquePeriodicWork("glance", ExistingPeriodicWorkPolicy.KEEP, new PeriodicWorkRequest.Builder(GlanceWorker.class, 30, TimeUnit.MINUTES)
+        int minutes = Power.FIGURES[Power.level(c)];
+        if (minutes == 0 || Widgets.parts(c).isEmpty()) { wm.cancelUniqueWork("glance"); return; }
+        wm.enqueueUniquePeriodicWork("glance", ExistingPeriodicWorkPolicy.UPDATE, new PeriodicWorkRequest.Builder(GlanceWorker.class, minutes, TimeUnit.MINUTES)
                 .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build()).build());
     }
 

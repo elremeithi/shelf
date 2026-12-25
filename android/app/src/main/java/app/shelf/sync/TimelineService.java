@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * one), never Google Play services. To save battery it has two speeds: while moving, a point
  * about every minute or 20 m from GPS; once the phone has stayed put for 5 minutes, GPS goes off
  * and only the network provider (Wi-Fi and cell towers) is asked, every 5 minutes or 50 m, until
- * the phone moves again. Positions other apps get anyway are taken too, for free: while a map app
+ * the phone moves again. Power saving (Power) makes both slower. Positions other apps get anyway are taken too, for free: while a map app
  * leads the way it asks GPS every second, so the drive is recorded closely, with the app's name
  * (MapApps). Points wait on the phone (TimelineStore) when it's offline and go when it's back.
  */
@@ -45,12 +45,9 @@ public class TimelineService extends Service implements LocationListener {
     static final String CH = "timeline_service";
     static final int ID = 7201;
 
-    private static final long MOVING_MS = 60_000, STILL_MS = 5 * 60_000, STILL_AFTER = 5 * 60_000;
-    private static final float MOVING_M = 20, STILL_M = 50;
     // While a map app leads the way: a point in 10 seconds, and one at each turn.
     private static final long CLOSE_MS = 10_000, TURN_MS = 3_000, OTHER_MS = 30_000, ASK_MS = 2 * 60_000;
     private static final float DRIVING = 3, TURNED = 20; // metres a second, degrees
-    private static final long UPLOAD_EVERY = 15 * 60_000;
     private static final int BATCH = 1000;
 
     static volatile String state = "Off";
@@ -59,11 +56,12 @@ public class TimelineService extends Service implements LocationListener {
     private static final AtomicBoolean uploading = new AtomicBoolean(); // one upload at a time, or a batch could be dropped twice
     private LocationManager lm;
     private boolean moving, running;
+    private int saves;                       // the level of power saving
     private Location anchor, last, heard;
     private String via = "";                 // the map app that leads the way
     private int asked;
     private long viaAt, askAt, followedAt;   // when that was last known, when to ask next, the last position of a drive it follows
-    private long lastMoveAt, nextUpload, backoff = 60_000, awayNext;
+    private long lastMoveAt, nextUpload, sentAt, backoff = 60_000, awayNext;
     private PlaceAsk.Stay stay;              // where the phone is staying, to ask which place that is
     private ConnectivityManager.NetworkCallback netCb;
 
@@ -153,10 +151,15 @@ public class TimelineService extends Service implements LocationListener {
             running = true;
             lm = getSystemService(LocationManager.class);
             lastMoveAt = SystemClock.elapsedRealtime();
+            saves = Power.level(this);
             setMoving(true);
             watchNetwork();
             main.postDelayed(tick, 60_000);
             upload();
+        } else if (saves != Power.level(this)) {
+            saves = Power.level(this);
+            nextUpload = Math.min(nextUpload, SystemClock.elapsedRealtime() + Power.UPLOAD_EVERY[saves]);
+            setMoving(moving);
         }
         return START_STICKY;
     }
@@ -178,7 +181,7 @@ public class TimelineService extends Service implements LocationListener {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!running) return;
-            if (moving && SystemClock.elapsedRealtime() - lastMoveAt > STILL_AFTER) setMoving(false);
+            if (moving && SystemClock.elapsedRealtime() - lastMoveAt > Power.STILL_AFTER[saves]) setMoving(false);
             if (SystemClock.elapsedRealtime() >= nextUpload) upload();
             Away.look(TimelineService.this, System.currentTimeMillis());
             if (Away.waiting(TimelineService.this) > 0 && SystemClock.elapsedRealtime() >= awayNext) {
@@ -196,22 +199,20 @@ public class TimelineService extends Service implements LocationListener {
         lm.removeUpdates(others);
         boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER) && fine(this);
         boolean net = lm.getAllProviders().contains(LocationManager.NETWORK_PROVIDER) && lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        boolean fast = m && (net || saves != Power.SUPER); // GPS alone never goes fast in super saving
+        long ms = fast ? Power.MOVING_MS[saves] : Power.STILL_MS[saves];
+        float metres = fast ? Power.MOVING_M[saves] : Power.STILL_M[saves];
         try {
-            if (m) {
-                if (gps) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, MOVING_MS, MOVING_M, this, Looper.getMainLooper());
-                if (net) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, MOVING_MS, MOVING_M, this, Looper.getMainLooper());
-            } else if (net) {
-                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, STILL_MS, STILL_M, this, Looper.getMainLooper());
-            } else if (gps) { // no network location on this phone (no Google or microG): slow GPS
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, STILL_MS, STILL_M, this, Looper.getMainLooper());
-            }
+            // GPS on the way; while still only on a phone without network location (no Google or microG)
+            if (gps && (!net || m && saves != Power.SUPER)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, ms, metres, this, Looper.getMainLooper());
+            if (net) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, ms, metres, this, Looper.getMainLooper());
             lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 0, 0, others, Looper.getMainLooper());
         } catch (SecurityException e) {
             state = "Can't record: allow location access for RaidPilot";
             return;
         }
         if (!gps && !net) state = "Location is off on this phone";
-        else state = m ? "Recording (moving)" : "Recording (still: saving battery)";
+        else state = (m ? "Recording (moving)" : "Recording (still: saving battery)") + (saves == Power.OFF ? "" : ". " + Power.NAMES[saves] + " is on");
     }
 
     /** Positions another app asked for. This app's own come here too, and are told apart by their time. */
@@ -235,7 +236,7 @@ public class TimelineService extends Service implements LocationListener {
             followedAt = now;
             if (now >= askAt) { askAt = now + (via.isEmpty() && asked++ < 4 ? 20_000 : ASK_MS); whoLeads(); }
             if (gap >= CLOSE_MS || gap >= TURN_MS && turned(last, l)) keep(l);
-        } else if (last == null || gap >= OTHER_MS && last.distanceTo(l) >= MOVING_M) {
+        } else if (last == null || gap >= OTHER_MS && last.distanceTo(l) >= Power.MOVING_M[Power.OFF]) {
             onLocationChanged(l);
         }
     }
@@ -245,6 +246,7 @@ public class TimelineService extends Service implements LocationListener {
     /** Once a minute: when the phone has been at one spot for a while, look exactly where, then ask (PlaceAsk). */
     private void askPlace() {
         PlaceAsk.Stay s = stay;
+        if (saves == Power.SUPER) return; // that takes GPS: your hub picks a name by itself
         long now = System.currentTimeMillis(), after = PlaceAsk.after(this);
         boolean away = Away.on(this); // looks exactly where, for the name the hub picks, and asks nothing
         if (s == null || s.done || now < s.next || now - s.from < after || !away && !PlaceAsk.on(this)) return;
@@ -363,7 +365,12 @@ public class TimelineService extends Service implements LocationListener {
     private void watchNetwork() {
         netCb = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network n) {
-                main.post(() -> { backoff = 60_000; nextUpload = 0; if (TimelineStore.size(TimelineService.this) > 0) upload(); });
+                main.post(() -> {
+                    backoff = 60_000;
+                    if (saves != Power.OFF && SystemClock.elapsedRealtime() - sentAt < Power.UPLOAD_EVERY[saves]) return;
+                    nextUpload = 0;
+                    if (TimelineStore.size(TimelineService.this) > 0) upload();
+                });
             }
         };
         try { getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(netCb); } catch (Exception e) { netCb = null; }
@@ -403,7 +410,7 @@ public class TimelineService extends Service implements LocationListener {
                 if (svc != null) {
                     svc.main.post(() -> {
                         long now = SystemClock.elapsedRealtime();
-                        if (fe == null) { svc.backoff = 60_000; svc.nextUpload = now + UPLOAD_EVERY; }
+                        if (fe == null) { svc.backoff = 60_000; svc.sentAt = now; svc.nextUpload = now + Power.UPLOAD_EVERY[svc.saves]; }
                         else { svc.nextUpload = now + svc.backoff; svc.backoff = Math.min(svc.backoff * 2, 60 * 60_000); }
                     });
                 }

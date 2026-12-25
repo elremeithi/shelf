@@ -1,6 +1,6 @@
 # What the app does with the real Shizuku: fetches a drive from the real Vela Maps, the way the app does it,
 # and records one closely while Vela Maps leads the way. Then: "Are you at The Bean?" and its answers,
-# and vacation mode (android/e2e/maps.py). Vela changes often, so this also runs once a month; it publishes nothing.
+# vacation mode, and power saving (android/e2e/maps.py). Vela changes often, so this also runs once a month; it publishes nothing.
 name: maps test
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ on:
     - cron: "41 5 9 * *"
   push:
     branches: ["claude/**"]
-    paths: ["android/e2e/maps.py", ".github/workflows/maps-test.yml", "android/app/src/main/AndroidManifest.xml", "android/app/src/main/java/app/shelf/sync/VelaTrips.java", "android/app/src/main/java/app/shelf/sync/ClipWatch.java", "android/app/src/main/java/app/shelf/sync/MapApps.java", "android/app/src/main/java/app/shelf/sync/TimelineService.java", "android/app/src/main/java/app/shelf/sync/PlaceAsk.java", "android/app/src/main/java/app/shelf/sync/PlaceActivity.java", "android/app/src/main/java/app/shelf/sync/Away.java", "android/app/src/main/java/app/shelf/sync/AwayActivity.java", "android/app/src/main/java/app/shelf/sync/CodeListener.java"]
+    paths: ["android/e2e/maps.py", ".github/workflows/maps-test.yml", "android/app/src/main/AndroidManifest.xml", "android/app/src/main/java/app/shelf/sync/VelaTrips.java", "android/app/src/main/java/app/shelf/sync/ClipWatch.java", "android/app/src/main/java/app/shelf/sync/MapApps.java", "android/app/src/main/java/app/shelf/sync/TimelineService.java", "android/app/src/main/java/app/shelf/sync/PlaceAsk.java", "android/app/src/main/java/app/shelf/sync/PlaceActivity.java", "android/app/src/main/java/app/shelf/sync/Away.java", "android/app/src/main/java/app/shelf/sync/AwayActivity.java", "android/app/src/main/java/app/shelf/sync/CodeListener.java", "android/app/src/main/java/app/shelf/sync/Power.java"]
 permissions:
   contents: read
 concurrency:

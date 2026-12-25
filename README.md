@@ -68,6 +68,23 @@ Updates show up in the Docker tab like any other container. The **Auto Update Ap
 
 Files on the server are never deleted by the app.
 
+### Power saving
+
+The battery beside the panic button, at the top of **Dashboard**, has three levels. They're for this phone's app only and change nothing in RaidPilot:
+
+| | Off | Saving | Super saving |
+| --- | --- | --- | --- |
+| Timeline, on the way | about every minute, with GPS | every 2 minutes, with GPS | every 3 minutes from Wi-Fi and cell towers. A phone without network location: GPS every 10 minutes |
+| Timeline, sending | every 15 minutes | once an hour | every 3 hours |
+| "Are you at…?" | asks | asks | doesn't ask; the hub picks a name |
+| Folder sync | as you set it | at most once an hour | at most every 6 hours |
+| New figures on widgets | every 30 minutes | every 2 hours | when you open the app or tap them |
+| Copies made on the phone | sent at once, with Shizuku | the same | with the tile or Share |
+| Pictures from other devices | at once | at once | when you tap them |
+| Signals that keep the connection open | every 25 seconds | every 50 | every 50 |
+
+Never slowed: the panic button, unlocking the server, sign-in prompts, one-time codes, text copied on other devices, and what you start yourself, like **Sync now**. While a map app leads the way, a drive is recorded closely at every level, as the GPS is on anyway.
+
 ### Clipboard sync with RaidPilot
 
 The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then sign in with your hub user; this phone gets its own sign-in, listed under the hub's Settings).

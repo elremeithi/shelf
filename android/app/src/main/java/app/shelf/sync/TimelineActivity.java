@@ -187,7 +187,7 @@ public class TimelineActivity extends Activity {
         LinearLayout row = Ui.row(this);
         LinearLayout txt = Ui.column(this);
         txt.addView(Ui.text(this, "Record my location", 16, R.color.text, false));
-        txt.addView(Ui.text(this, "About once a minute while you move, every few minutes while you're still, and closely while a map app leads the way. Uses GPS and Android's own network location, not Google's.", 13, R.color.dim, false));
+        txt.addView(Ui.text(this, Power.level(this) != Power.OFF ? Power.NAMES[Power.level(this)] + " is on, so less often than usual. Switch it off at the top of Dashboard." : "About once a minute while you move, every few minutes while you're still, and closely while a map app leads the way. Uses GPS and Android's own network location, not Google's.", 13, R.color.dim, false));
         row.addView(txt, Ui.weight(this, 0));
         Switch sw = new Switch(this);
         sw.setChecked(TimelineService.on(this));

@@ -29,7 +29,7 @@ public final class Scheduler {
                 .setRequiresCharging(p.chargingOnly)
                 .setRequiresBatteryNotLow(true)
                 .build();
-        PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(SyncWorker.class, Math.max(15, p.intervalMinutes), TimeUnit.MINUTES)
+        PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(SyncWorker.class, Math.max(15, Power.syncMinutes(Power.level(ctx), p.intervalMinutes)), TimeUnit.MINUTES)
                 .setConstraints(c)
                 .setInputData(new Data.Builder().putLong("pair", p.id).build())
                 .addTag("sync")

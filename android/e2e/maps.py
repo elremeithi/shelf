@@ -362,8 +362,62 @@ def copies():
     assert text in got, got
 
 
+def asks():
+    """What the app asks Android's location service for: provider -> seconds between two positions"""
+    out, on, at = {}, False, ""
+    for l in sh("dumpsys location").splitlines():
+        if re.match(r"\s*(Location Providers|Historical.*|.*Event Log):\s*$", l):
+            on = "Location Providers" in l
+        elif on and re.match(r"\s+\w+ provider\b", l):
+            at = l.split()[0]
+        elif on and APP in l and "Request[" in l and "PASSIVE" not in l:
+            print(" ", at, l.strip()[:200])
+            m = re.search(r"Request\[@\+?(?:(\d+)h)?(?:(\d+)m(?!s))?(?:(\d+)s)?", l)
+            if m:
+                h, mi, s = (int(x or 0) for x in m.groups())
+                out[at] = min(out.get(at, 10**9), h * 3600 + mi * 60 + s)
+    print("asks:", out)
+    return out
+
+
+def saves_power():
+    """Power saving, beside the panic button, slows what can wait and nothing else"""
+    phone.launch()
+    menu("Dashboard")
+    wait("Panic: lock the server down")
+    adb("emu", "geo", "fix", "7.420000", "43.740000", "20", "8", "4")
+    time.sleep(3)
+    before = asks()
+    assert before and min(before.values()) <= 300, before
+    tap(wait("Power saving: Off"), 2)
+    shot("power-saving")
+    tap(wait("(?s)Super saving\\..*"), 4)
+    wait("Power saving: Super saving")
+    shot("super-saving")
+    now = asks()
+    assert "gps" not in now or now["gps"] >= 600, now
+    assert now and min(now.values()) >= 180, now
+    time.sleep(8)  # the connection is made again, with fewer signals
+    hub("POST", "/api/clip", {"text": "Your verification code is 482913", "source": "copy"}, phone.web)
+    for i in range(10):
+        if "482 913" in sh("dumpsys notification --noredact"):
+            break
+        time.sleep(1)
+    else:
+        raise RuntimeError("the code didn't come")
+    print(f"a one-time code took {i} s in super saving")
+    menu("Timeline recording")
+    wait("(?s).*Super saving is on.*")
+    menu("Dashboard")
+    tap(wait("Power saving: Super saving"), 2)
+    tap(wait("(?s)Off\\..*"), 4)
+    wait("Power saving: Off")
+    after = asks()
+    assert after and min(after.values()) <= 300, after
+
+
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
-for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed, which_place, vacation, copies):
+for f in (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed, which_place, vacation, copies, saves_power):
     step(f)
 phone.finish()

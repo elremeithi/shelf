@@ -46,6 +46,8 @@ public class ClipService extends Service {
     static volatile String you = "";
 
     private Thread worker;
+    private volatile ClipClient line;     // the live connection
+    private volatile boolean slow, again; // whether it saves power; made anew for a changed answer
     private final Handler main = new Handler(Looper.getMainLooper());
 
     // ---------- starting and stopping ----------
@@ -76,7 +78,7 @@ public class ClipService extends Service {
     }
 
     private final BroadcastReceiver unlocked = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { Widgets.refreshIfOld(c, 5, false); }
+        @Override public void onReceive(Context c, Intent i) { int old = Power.FIGURES_OLD[Power.level(c)]; if (old > 0) Widgets.refreshIfOld(c, old, false); }
     };
 
     @Override
@@ -101,6 +103,10 @@ public class ClipService extends Service {
         if (worker == null || !worker.isAlive()) {
             worker = new Thread(this::run, "clip-stream");
             worker.start();
+        } else if (slow != (Power.level(this) != Power.OFF)) {
+            again = true;
+            ClipClient l = line;
+            if (l != null) Ui.IO.execute(l::hangUp);
         }
         ClipWatch.start(this);
         return START_STICKY;
@@ -121,7 +127,10 @@ public class ClipService extends Service {
             long start = System.currentTimeMillis();
             state = "Connecting…";
             try {
-                ClipClient.of(this).stream(this::onEvent);
+                again = false;
+                slow = Power.level(this) != Power.OFF;
+                line = ClipClient.of(this);
+                line.stream(slow, this::onEvent);
                 state = "Connection dropped, trying again";
             } catch (ClipClient.SignedOut e) {
                 ClipClient.sp(this).edit().remove("token").apply();
@@ -143,6 +152,7 @@ public class ClipService extends Service {
                 stopSelf();
                 return;
             } catch (Exception e) {
+                if (again) continue; // power saving was switched
                 state = "Can't reach the hub: " + e.getMessage();
                 // can't reach the hub itself: listen for its prompts through the relay meanwhile
                 if (Relay.on(this) && Unlocker.setUp(this)) {
@@ -251,6 +261,15 @@ public class ClipService extends Service {
     }
 
     private void onRemoteImage(JSONObject it, String from, String id) {
+        if (Power.level(this) == Power.SUPER) { // only fetched when you tap
+            Notification.Builder b = new Notification.Builder(this, CH_ITEMS).setSmallIcon(R.drawable.ic_clip)
+                    .setContentTitle("Picture copied on " + from).setContentText("Super saving is on: it's fetched when you tap Copy picture")
+                    .setAutoCancel(true)
+                    .addAction(new Notification.Action.Builder(null, "Copy picture", ClipActions.copyImage(this, id)).build());
+            if (Build.VERSION.SDK_INT >= 29) b.addAction(new Notification.Action.Builder(null, "Save", ClipActions.save(this, id)).build());
+            post(CH_ITEMS, notifyId(id), b.build());
+            return;
+        }
         File f;
         try {
             f = ClipImages.fetch(this, id);

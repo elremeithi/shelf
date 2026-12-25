@@ -83,7 +83,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     private ScrollView trouble; // says why a page didn't open, and what to do
     private Drawer drawer;
     private TextView title;
-    private ImageView castBtn, panicBtn, puller;
+    private ImageView castBtn, powerBtn, panicBtn, puller;
     private ProgressBar progress;
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenDone;
@@ -237,6 +237,8 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         });
         panicBtn.setColorFilter(getColor(R.color.danger));
         castBtn = tool(R.drawable.ic_cast, "Play on a TV", v -> tv.pick());
+        powerBtn = tool(R.drawable.ic_battery, "Power saving", v -> Power.choose(this, this::update));
+        bar.addView(powerBtn);
         bar.addView(panicBtn);
         bar.addView(castBtn);
         ImageView more = tool(R.drawable.ic_more, "More", this::more);
@@ -334,6 +336,11 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         castBtn.setVisibility(shelf || casting ? View.VISIBLE : View.GONE);
         castBtn.setImageResource(casting ? R.drawable.ic_cast_on : R.drawable.ic_cast);
         castBtn.setContentDescription(casting ? "Casting to " + tv.tvs.tv.name() : "Play on a TV");
+        int saves = Power.level(this);
+        powerBtn.setVisibility(where().equals("#/home") && !signedOut ? View.VISIBLE : View.GONE); // the phone's own, so also while the hub can't be reached
+        powerBtn.setImageResource(Power.icon(saves));
+        powerBtn.setColorFilter(getColor(saves == Power.OFF ? R.color.text : R.color.accent));
+        powerBtn.setContentDescription("Power saving: " + Power.NAMES[saves]);
         panicBtn.setVisibility(where().equals("#/home") && w != null && w.loaded && w.error.isEmpty() && !signedOut ? View.VISIBLE : View.GONE);
         if (w != null && w.error.isEmpty()) trouble.setVisibility(View.GONE);
         if (w == null || !w.error.isEmpty()) progress.setVisibility(View.GONE);

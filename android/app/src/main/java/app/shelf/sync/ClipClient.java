@@ -271,12 +271,21 @@ final class ClipClient {
     /** One event from the live stream. */
     interface Events { void on(String name, JSONObject data, JSONArray list); }
 
+    private volatile HttpURLConnection live;
+
+    /** Ends the live stream from another thread. Not on the main one. */
+    void hangUp() {
+        HttpURLConnection con = live;
+        if (con != null) con.disconnect();
+    }
+
     /**
      * Listens until the connection drops or the thread is interrupted. The hub sends a ping every
-     * 25 seconds, so a silent minute means the connection is gone.
+     * 25 seconds, or every 50 when `slow` asks for it, so 70 silent seconds mean the connection is gone.
      */
-    void stream(Events ev) throws IOException {
-        HttpURLConnection con = open(hub + "/api/clip/stream", "GET", token);
+    void stream(boolean slow, Events ev) throws IOException {
+        HttpURLConnection con = open(hub + "/api/clip/stream" + (slow ? "?slow=1" : ""), "GET", token);
+        live = con;
         con.setReadTimeout(70_000);
         con.setRequestProperty("Accept", "text/event-stream");
         try {

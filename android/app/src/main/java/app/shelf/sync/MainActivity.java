@@ -145,7 +145,8 @@ public class MainActivity extends Activity {
                 Ui.add(c, Ui.text(this, "Server: " + (ps == null ? "removed" : ps.label()), 13, R.color.dim, false), 2);
             }
             Ui.add(c, Ui.text(this, "→ " + p.remotePath + " on the server", 14, R.color.text, false), 2);
-            String sched = p.intervalMinutes <= 0 ? "Only when started" : "Every " + interval(p.intervalMinutes)
+            int every = Power.syncMinutes(Power.level(this), p.intervalMinutes);
+            String sched = every <= 0 ? "Only when started" : "Every " + interval(every) + (every > p.intervalMinutes ? " (saving power)" : "")
                     + (p.wifiOnly ? ", on Wi-Fi" : "") + (p.chargingOnly ? ", while charging" : "");
             Ui.add(c, Ui.text(this, p.modeLabel() + "  ·  " + sched, 13, R.color.dim, false), 4);
 

@@ -54,6 +54,7 @@ final class ClipWatch {
     /** What the settings screen shows. */
     static String state(Context c) {
         if (!wanted(c)) return "Off";
+        if (Power.level(c) == Power.SUPER) return "Paused by Super saving: use the tile or Share";
         if (!shizukuRunning()) return "Waiting for Shizuku: open Shizuku and start it";
         if (!shizukuAllowed()) return "Shizuku hasn't allowed RaidPilot yet";
         if (!overlayAllowed(c)) return "Waiting for \"Display over other apps\"";
@@ -88,6 +89,7 @@ final class ClipWatch {
     /** Starts watching, if it's on and allowed; called by the clipboard service. */
     static synchronized void start(Context ctx) {
         Context c = ctx.getApplicationContext();
+        if (Power.level(c) == Power.SUPER) { stop(c); return; }
         if (!wanted(c) || (thread != null && thread.isAlive())) return;
         thread = new Thread(() -> loop(c), "clip-watch");
         thread.start();
