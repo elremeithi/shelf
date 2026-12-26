@@ -73,7 +73,8 @@ def wait(what, t=40, cls=None, ours=True):
         # Now and then Android has no text of a web page that is there for the eye. Said in the log, with a
         # picture, and then the app is left and opened again; when that didn't help, it's ended first. A page
         # that's really empty still fails.
-        if nodes and nodes[-1].cls == "WebView" and nodes[-1].pkg == APP:
+        page = nodes[next((i for i, n in enumerate(nodes) if n.cls == "WebView" and n.pkg == APP), len(nodes)):]
+        if page and not any(n.text or n.desc for n in page if n.cls != "WebView"):  # its title alone, or boxes without a word in them
             if empty is None:
                 empty = time.time()
             elif tries < 2 and time.time() - empty > 15:
