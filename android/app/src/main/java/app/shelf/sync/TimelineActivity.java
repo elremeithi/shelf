@@ -234,6 +234,7 @@ public class TimelineActivity extends Activity {
         acts.addView(send, Ui.weight(this, 0));
         Button open = Ui.button(this, "Open on the hub", false);
         open.setOnClickListener(v -> {
+            TimelineService.uploadNow(this); // so the page has them all
             try { startActivity(BrowseActivity.at(this, "#/timeline")); } catch (Exception ignored) { }
         });
         acts.addView(open, Ui.weight(this, 8));
