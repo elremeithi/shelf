@@ -201,6 +201,42 @@ final class ClipClient {
     /** Vacation mode, switched on this phone (Away). */
     void away(JSONObject a) throws IOException { call("POST", "/api/timeline/away", a.toString().getBytes(StandardCharsets.UTF_8), "application/json"); }
 
+    // ---------- the list of places (PlaceList) ----------
+
+    /** The list, or {"same": true} when the phone has this one already. */
+    JSONObject places(long rev) throws IOException { return newer(() -> call("GET", "/api/places" + (rev > 0 ? "?rev=" + rev : ""), null, null)); }
+
+    /** What a link from a map app says: name, lat, lon. */
+    JSONObject placeRead(String text) throws IOException {
+        return newer(() -> call("POST", "/api/places/read", bytes("text", text), "application/json"));
+    }
+
+    void placeAdd(JSONObject p) throws IOException { newer(() -> call("POST", "/api/places", p.toString().getBytes(StandardCharsets.UTF_8), "application/json")); }
+
+    private static byte[] bytes(String key, String value) {
+        try { return new JSONObject().put(key, value).toString().getBytes(StandardCharsets.UTF_8); } catch (org.json.JSONException e) { throw new IllegalStateException(e); }
+    }
+
+    /** Fetches a file of a place. */
+    void placeFile(String place, String id, java.io.File to) throws IOException {
+        HttpURLConnection con = open(hub + "/api/places/" + URLEncoder.encode(place, "UTF-8") + "/files/" + URLEncoder.encode(id, "UTF-8"), "GET", token);
+        try {
+            int st = con.getResponseCode();
+            if (st == 401) throw new SignedOut();
+            if (st != 200) throw new Refused(st, json(con, st).optString("error", "The hub answered HTTP " + st));
+            try (InputStream in = con.getInputStream(); OutputStream o = new java.io.FileOutputStream(to)) {
+                byte[] buf = new byte[64 << 10];
+                long n = 0;
+                for (int k; (k = in.read(buf)) > 0; ) {
+                    if ((n += k) > PlaceList.MOST) throw new IOException("the file is larger than it said");
+                    o.write(buf, 0, k);
+                }
+            }
+        } finally {
+            con.disconnect();
+        }
+    }
+
     // ---------- the apps of your phones (PhoneApps) ----------
 
     /** The apps in the backup, and the phones they're from. */

@@ -96,6 +96,17 @@
         <activity android:name=".LoginActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".PairActivity" android:windowSoftInputMode="adjustResize" />
 
+        <!-- The list of places, and the map apps on this phone. -->
+        <activity android:name=".PlacesActivity" android:exported="false" android:label="Places" android:windowSoftInputMode="adjustResize" />
+        <!-- Lets the app you pick read one file of a place, and nothing else. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />
+        </provider>
+
         <!-- Widgets and shortcuts on the home screen. -->
         <activity
             android:name=".AddActivity"

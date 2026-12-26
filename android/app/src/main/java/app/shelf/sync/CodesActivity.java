@@ -70,8 +70,9 @@ public class CodesActivity extends Activity {
         page = Ui.page(this);
         Ui.add(page, Ui.text(this, "A code in a text message, an email or an app's notification is copied the moment it arrives, ready to paste. RaidPilot looks for it on this phone, in some 30 languages; messages without a code never leave it.", 15, R.color.dim, false), 8);
 
-        boolean wanted = Codes.wanted(this), ready = Codes.ready(this), shizuku = ClipWatch.shizukuRunning();
-        if (wanted && !ready) needs(shizuku);
+        boolean wanted = Codes.wanted(this), shizuku = ClipWatch.shizukuRunning();
+        String missing = Codes.missing(this); // asked once: it can change while this is drawn
+        if (wanted && !missing.isEmpty()) needs(shizuku, missing);
         else if (wanted) {
             LinearLayout c = Ui.card(this);
             c.addView(Ui.text(this, testing ? "Trying it…" : "Everything it needs is allowed", 17, R.color.text, true));
@@ -137,11 +138,11 @@ public class CodesActivity extends Activity {
 
     // ---------- what it needs ----------
 
-    private void needs(boolean shizuku) {
+    private void needs(boolean shizuku, String missing) {
         LinearLayout w = Ui.card(this);
         w.addView(Ui.text(this, "Something is still missing", 17, R.color.text, true));
         if (shizuku) {
-            Ui.add(w, Ui.text(this, "Let Shizuku allow it, in one go: " + Codes.missing(this) + ". Only messages with a code are used.", 14, R.color.text, false), 6);
+            Ui.add(w, Ui.text(this, "Let Shizuku allow it, in one go: " + missing + ". Only messages with a code are used.", 14, R.color.text, false), 6);
             Button b = Ui.button(this, "Allow with Shizuku", true);
             b.setOnClickListener(v -> allow());
             Ui.add(w, b, 12);
@@ -181,6 +182,7 @@ public class CodesActivity extends Activity {
             String wrong = "";
             try { Codes.allow(this); } catch (Exception e) { wrong = String.valueOf(e.getMessage()); }
             String say = wrong;
+            Codes.check(this); // connects to the notifications, if Android hasn't by itself
             boolean test = testAfter && Codes.ready(this);
             testAfter = false;
             runOnUiThread(() -> { if (!say.isEmpty()) Toast.makeText(this, "Shizuku: " + say, Toast.LENGTH_LONG).show(); draw(); if (test) test(); });

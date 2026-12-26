@@ -62,9 +62,15 @@ final class ClipWatch {
     }
 
     /** Runs a command as the shell through Shizuku and waits for it. */
+    /** Runs one command and says how it ended. One that doesn't come back is stopped, so nothing waits for it forever. */
     static int shell(String... cmd) throws Exception {
+        long t = android.os.SystemClock.elapsedRealtime();
         Process p = newProcess(cmd);
-        return p.waitFor();
+        boolean over = ((rikka.shizuku.ShizukuRemoteProcess) p).waitForTimeout(15, java.util.concurrent.TimeUnit.SECONDS);
+        int left = over ? p.exitValue() : -1;
+        Log.i(TAG, "shell " + String.join(" ", cmd) + ": " + (over ? "" + left : "no answer") + " (" + (android.os.SystemClock.elapsedRealtime() - t) + " ms)");
+        if (!over) try { p.destroy(); } catch (RuntimeException ignored) { }
+        return left;
     }
 
     // Shizuku 13 keeps newProcess private (it prefers a bound service), but it's still there and

@@ -49,6 +49,7 @@ public class CodeListener extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         live = this;
+        Log.i(ClipService.TAG, "notifications: connected");
         try {
             RankingMap ranks = getCurrentRanking();
             for (StatusBarNotification s : getActiveNotifications()) {
@@ -63,6 +64,7 @@ public class CodeListener extends NotificationListenerService {
     @Override
     public void onListenerDisconnected() {
         live = null;
+        Log.i(ClipService.TAG, "notifications: disconnected");
         MapApps.forget();
         // Android can unbind a listener (after an update, or to save memory): ask to come back.
         requestRebind(new ComponentName(this, CodeListener.class));

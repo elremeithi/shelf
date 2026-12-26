@@ -40,7 +40,7 @@ final class Go {
         List<Target> out = new ArrayList<>();
         boolean hub = !Hub.usual(c).isEmpty();
         List<Hub.Item> menu = Hub.menu(c);
-        for (Hub.Item it : menu) out.add(new Target(it.key(), it.name, Hub.icon(c, it.id), Kind.APP));
+        for (Hub.Item it : menu) if (!ownScreen(c, it.id)) out.add(new Target(it.key(), it.name, Hub.icon(c, it.id), Kind.APP));
         if (hub) {
             out.add(new Target("#/home", "Dashboard", R.drawable.hub_home, Kind.PAGE));
             out.add(new Target("#/clipboard", "Clipboard", R.drawable.hub_clip, Kind.PAGE));
@@ -58,9 +58,13 @@ final class Go {
         out.add(new Target("do:clip", "Clipboard sync", R.drawable.ic_clip, Kind.PHONE));
         out.add(new Target("do:tv", "Play on a TV", R.drawable.ic_cast, Kind.PHONE));
         out.add(new Target("do:unlock", "Unlock the server", R.drawable.ic_key, Kind.PHONE));
+        out.add(new Target("do:places", "Places", R.drawable.hub_places, Kind.PHONE));
         out.add(new Target("do:record", "Timeline recording", R.drawable.ic_place, Kind.PHONE));
         return out;
     }
+
+    /** Places has a screen of its own on the phone, which works without a connection too. */
+    static boolean ownScreen(Context c, String id) { return id.equals("places") && ClipClient.signedIn(c); }
 
     static Target find(Context c, String key) {
         for (Target t : all(c)) if (t.key.equals(key)) return t;
@@ -81,6 +85,7 @@ final class Go {
             case "do:clip": i = new Intent(c, ClipActivity.class); break;
             case "do:tv": i = BrowseActivity.at(c, "").putExtra("tv", true); break;
             case "do:unlock": i = new Intent(c, UnlockActivity.class); break;
+            case "do:places": i = new Intent(c, PlacesActivity.class); break;
             case "do:record": i = new Intent(c, TimelineActivity.class); break;
             default: i = key.startsWith("do:") ? null : BrowseActivity.at(c, key);
         }

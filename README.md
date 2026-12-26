@@ -122,6 +122,14 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 - It doesn't ask between midnight and 7, again where you answered in the last 30 days, or where you cleared the question twice. **Ask everywhere again** forgets that list, which is on the phone alone.
 - The names come from the lists on your hub: pick the countries you go to on its Timeline page, under **Settings**. The hub needs RaidPilot from December 25, 2026 or later. It gives the phone public names only, so the phone can ask once at a place you've saved there.
 
+**Places** (menu → **Places**, from version 2.7):
+
+- The list of places on your hub, with the map apps of this phone next to each. A tap on one starts the way there: Vela Maps, Ungoogled Maps, Waze, Google Maps, Organic Maps, CoMaps, OsmAnd, or another that opens places. **Start with** sets one for this phone.
+- Vela Maps shows the route first, unless its **Settings → Navigation → Links from other apps** says **Start navigation**.
+- Tap a place for its description and files. The list and files up to 10 MB are on the phone, so they work without a connection.
+- **Put it on the home screen** makes a button that starts the way there at once.
+- Share a place from a map app to RaidPilot and choose **Places: add it to the list**. Changing and deleting is done on the hub's own page.
+
 **Vacation mode** (menu → **Timeline recording** → **I'm on vacation**):
 
 - It asks one thing, **Where are you?**: a country, and a town if you like. After that no place is asked about, and the hub gives every stay the likeliest name by itself. It fetches that country's place names if it doesn't have them.

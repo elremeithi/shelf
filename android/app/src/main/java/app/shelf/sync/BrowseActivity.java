@@ -800,6 +800,23 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
                 .setNegativeButton("Cancel", null).show();
     }
 
+    // ---------- the way to a place, from the hub's own page ----------
+
+    boolean isPlaces(String page) { return !base.isEmpty() && page.startsWith(base + "/") && page.contains("#/places") && page.indexOf('/', base.length() + 1) < 0; }
+
+    /** The page says which place, with all that's needed: the phone starts its map app. */
+    void goTo(Uri u) {
+        try {
+            JSONObject p = new JSONObject();
+            Uri q = Uri.parse("s71hub://go?" + u.getEncodedSchemeSpecificPart().replaceFirst("^go\\?", ""));
+            for (String k : new String[]{"name", "address", "mode", "app"}) if (q.getQueryParameter(k) != null) p.put(k, q.getQueryParameter(k));
+            for (String k : new String[]{"lat", "lon"}) if (q.getQueryParameter(k) != null) p.put(k, Double.parseDouble(q.getQueryParameter(k)));
+            startActivity(PlacesActivity.go(this, p, "1".equals(q.getQueryParameter("pick"))));
+        } catch (Exception e) {
+            Toast.makeText(this, "This link can't be read", Toast.LENGTH_LONG).show();
+        }
+    }
+
     // ---------- approving this app's own sign-in ----------
 
     /**

@@ -1,7 +1,7 @@
 # What the app does with the real Shizuku: fetches a drive from the real Vela Maps, the way the app does it,
 # and records one closely while Vela Maps leads the way. Then: "Are you at The Bean?" and its answers,
-# vacation mode, and power saving; the privacy check; and one-time codes, keeping apps awake and
-# putting a phone's apps on another one (android/e2e/maps.py). Vela changes often, so this also runs once a month; it publishes nothing.
+# vacation mode, and power saving; the privacy check; one-time codes, keeping apps awake,
+# starting the way to a place on the list, and putting a phone's apps on another one (android/e2e/maps.py). Vela changes often, so this also runs once a month; it publishes nothing.
 name: maps test
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
     - cron: "41 5 9 * *"
   push:
     branches: ["claude/**"]
-    paths: ["android/e2e/maps.py", ".github/workflows/maps-test.yml", "android/app/src/main/AndroidManifest.xml", "android/app/src/main/java/app/shelf/sync/VelaTrips.java", "android/app/src/main/java/app/shelf/sync/ClipWatch.java", "android/app/src/main/java/app/shelf/sync/MapApps.java", "android/app/src/main/java/app/shelf/sync/TimelineService.java", "android/app/src/main/java/app/shelf/sync/PlaceAsk.java", "android/app/src/main/java/app/shelf/sync/PlaceActivity.java", "android/app/src/main/java/app/shelf/sync/Away.java", "android/app/src/main/java/app/shelf/sync/AwayActivity.java", "android/app/src/main/java/app/shelf/sync/CodeListener.java", "android/app/src/main/java/app/shelf/sync/Power.java", "android/app/src/main/java/app/shelf/sync/PrivacyAudit.java", "android/app/src/main/java/app/shelf/sync/PrivacyActivity.java", "android/app/src/main/java/app/shelf/sync/Codes*.java", "android/app/src/main/java/app/shelf/sync/CodeSender.java", "android/app/src/main/java/app/shelf/sync/Awake*.java", "android/app/src/main/java/app/shelf/sync/*Apps*.java"]
+    paths: ["android/e2e/maps.py", ".github/workflows/maps-test.yml", "android/app/src/main/AndroidManifest.xml", "android/app/src/main/java/app/shelf/sync/VelaTrips.java", "android/app/src/main/java/app/shelf/sync/ClipWatch.java", "android/app/src/main/java/app/shelf/sync/MapApps.java", "android/app/src/main/java/app/shelf/sync/TimelineService.java", "android/app/src/main/java/app/shelf/sync/PlaceAsk.java", "android/app/src/main/java/app/shelf/sync/PlaceActivity.java", "android/app/src/main/java/app/shelf/sync/Away.java", "android/app/src/main/java/app/shelf/sync/AwayActivity.java", "android/app/src/main/java/app/shelf/sync/CodeListener.java", "android/app/src/main/java/app/shelf/sync/Power.java", "android/app/src/main/java/app/shelf/sync/PrivacyAudit.java", "android/app/src/main/java/app/shelf/sync/PrivacyActivity.java", "android/app/src/main/java/app/shelf/sync/Codes*.java", "android/app/src/main/java/app/shelf/sync/CodeSender.java", "android/app/src/main/java/app/shelf/sync/Awake*.java", "android/app/src/main/java/app/shelf/sync/*Apps*.java", "android/app/src/main/java/app/shelf/sync/Places*.java", "android/app/src/main/java/app/shelf/sync/PlaceList.java", "android/app/src/main/java/app/shelf/sync/Navigate.java"]
 permissions:
   contents: read
 concurrency:
@@ -19,7 +19,7 @@ jobs:
   phone:
     strategy:
       fail-fast: false
-      matrix: { part: [drives, places, privacy, tools] }
+      matrix: { part: [drives, places, privacy, tools, navigate] }
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 60

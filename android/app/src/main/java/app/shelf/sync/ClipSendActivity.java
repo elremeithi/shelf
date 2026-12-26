@@ -95,6 +95,10 @@ public class ClipSendActivity extends Activity {
         List<Runnable> acts = new ArrayList<>();
         boolean image = sUri != null && sType.startsWith("image/");
         MapPlaces.Place place = sUri == null ? MapPlaces.shared(sText, sSubject) : null;
+        if (place != null || sUri == null && MapPlaces.link(sText) != null) {
+            labels.add("Places: add it to the list");
+            acts.add(this::toPlaces);
+        }
         if (place != null) {
             labels.add("Timeline: use this name for the place");
             acts.add(() -> toTimeline(place));
@@ -132,6 +136,45 @@ public class ClipSendActivity extends Activity {
                 .setNegativeButton("Cancel", (d, i) -> finish())
                 .setOnCancelListener(d -> finish())
                 .show();
+    }
+
+    // ---------------- to the list of places ----------------
+
+    private void toPlaces() {
+        Ui.IO.execute(() -> {
+            try {
+                JSONObject at = ClipClient.of(this).placeRead(sText);
+                runOnUiThread(() -> namePlace(at));
+            } catch (Exception e) { finishWith("Not added: " + e.getMessage()); }
+        });
+    }
+
+    private void namePlace(JSONObject at) {
+        android.widget.EditText name = new android.widget.EditText(this);
+        String n = at.optString("name");
+        if (n.isEmpty() && sSubject != null) n = sSubject;
+        name.setText(n);
+        name.setHint("Name");
+        name.setSingleLine();
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 20), 0);
+        box.addView(name);
+        String look = at.optString("search");
+        AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Add to Places").setView(box)
+                .setPositiveButton("Add", (d, i) -> {
+                    String s = name.getText().toString().trim();
+                    if (s.isEmpty()) { finishWith("Not added: it has no name"); return; }
+                    Ui.IO.execute(() -> {
+                        try {
+                            JSONObject p = new JSONObject().put("name", s);
+                            if (at.has("lat")) p.put("lat", at.optDouble("lat")).put("lon", at.optDouble("lon")); else p.put("address", look);
+                            ClipClient.of(this).placeAdd(p);
+                            finishWith(s + " is in the list on all your phones");
+                        } catch (Exception e) { finishWith("Not added: " + e.getMessage()); }
+                    });
+                }).setNegativeButton("Cancel", (d, i) -> finish()).setOnCancelListener(d -> finish());
+        if (!at.has("lat")) b.setMessage("The link has a name but no position. The map app looks for \"" + look + "\" when you start.");
+        b.show();
     }
 
     // ---------------- to the Timeline: what a map app calls a place ----------------

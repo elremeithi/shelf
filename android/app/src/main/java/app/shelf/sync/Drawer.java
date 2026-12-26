@@ -217,7 +217,7 @@ final class Drawer extends FrameLayout {
 
     private void app(List<Hub.Item> menu, int i) {
         Hub.Item it = menu.get(i);
-        LinearLayout r = row(Hub.icon(a, it.id), it.name, it.key(), editing ? null : () -> a.open(it.key(), true));
+        LinearLayout r = row(Hub.icon(a, it.id), it.name, it.key(), editing ? null : () -> { if (Go.ownScreen(a, it.id)) Go.run(a, "do:places"); else a.open(it.key(), true); });
         if (!editing) {
             if (it.path.isEmpty()) return; // a page of the hub itself: always there
             View dot = new View(a);

@@ -130,6 +130,7 @@ final class HubWeb extends WebView {
             if (u.equals("about:blank")) return false;
             if (mine(u)) return !u.startsWith("blob:") && sent(u);
             if (u.startsWith("s71hub:approve?") && v.getUrl() != null && a.isSignIn(v.getUrl())) a.approveHere(r.getUrl());
+            else if (u.startsWith("s71hub:go?")) { if (v.getUrl() != null && a.isPlaces(v.getUrl())) a.goTo(r.getUrl()); }
             else outside(r.getUrl(), r.hasGesture());
             if (window() && !loaded) a.drop(HubWeb.this); // a new tab for another site: it's in the browser now
             return true;

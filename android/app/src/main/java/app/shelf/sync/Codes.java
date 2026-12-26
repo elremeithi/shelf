@@ -200,6 +200,7 @@ final class Codes {
         }
         if (!seesNotifications(c)) ClipWatch.shell("cmd", "notification", "allow_listener", listener(c));
         if (!seesTexts(c)) ClipWatch.shell("pm", "grant", me, Manifest.permission.RECEIVE_SMS);
+        if (ready(c)) sp(c).edit().putBoolean("worked", true).apply(); // from now on it's put back when Android takes it away
     }
 
     /** When Android last had to be asked for the connection, so it isn't asked all the time. */

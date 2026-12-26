@@ -2,13 +2,13 @@
 """Names of places from map apps, on a real Android with the real Vela Maps and the real Shizuku;
 and the other things the app does with Shizuku.
 
-  maps.py <this version> <Vela Maps> <Shizuku> <folder for the pictures> <drives, places, privacy or tools>
+  maps.py <this version> <Vela Maps> <Shizuku> <folder for the pictures> <drives, places, privacy, tools or navigate>
 
 Vela Maps changes often, and the way its drives are fetched (VelaTrips.java) rests on commands it
 has for its own developers. This drives a short way in it and looks whether the hub gets the name
 of where it went. phone.py says how the hub and the phone are set up.
 """
-import json, re, sys, time
+import functools, json, re, sys, time, urllib.request
 
 APK, VELA, SHIZUKU, SHOTS, PART = sys.argv[1:6]
 sys.argv = [sys.argv[0], APK, APK, APK, SHOTS]
@@ -465,6 +465,26 @@ def allow_shizuku():
         tap(wait("Allow all the time"), 3)
 
 
+def watched(f):
+    """Runs a step; when it fails, prints what the app was doing: its commands, its log and its threads."""
+    @functools.wraps(f)
+    def g():
+        try:
+            f()
+        except Exception:
+            pid = sh(f"pidof {APP}", check=False).split()
+            print("LISTENERS", sh("settings get secure enabled_notification_listeners; dumpsys notification | grep -A12 'Live notification listeners'", check=False)[:1500])
+            print("ACCESS", sh(f"cmd appops get {APP} RECEIVE_SENSITIVE_NOTIFICATIONS; dumpsys package {APP} | grep RECEIVE_SMS", check=False)[:500])
+            print("SHELL", sh("ps -A -o USER,PID,PPID,ETIME,ARGS | grep -E '^shell' | grep -v ' ps '", check=False)[:2000])
+            print("LOG", sh("logcat -d -s ShelfClip ClipWatch ShizukuRemoteProcess ShizukuServer ShizukuService | tail -40", check=False)[-5000:])
+            if pid:
+                t = sh(f"debuggerd -j {pid[0]}", check=False, timeout=60)
+                print("THREADS", "\n\n".join(p for p in t.split("\n\n") if "app.shelf" in p or '"main"' in p)[:9000])
+            raise
+    return g
+
+
+@watched
 def codes():
     """One-time codes: one tap allows it all, and Android's own notification brings one"""
     menu("One-time codes")
@@ -492,6 +512,7 @@ def code_arrives(what, code, how):
     assert code in mine, (what, mine)
 
 
+@watched
 def codes_come():
     """A text message, a chat, a mail in Arabic and a hard one: each code goes to the clipboard and the hub"""
     code_arrives("text message", "719335", lambda: adb("emu", "sms", "send", "5551234", "719335 is your Example verification code. Do not share it."))
@@ -513,6 +534,7 @@ def codes_come():
     key("KEYCODE_HOME")
 
 
+@watched
 def codes_mend():
     """Android stops passing notifications on, and the app puts it back"""
     sh(f"cmd notification disallow_listener {APP}/{APP}.CodeListener")
@@ -600,12 +622,111 @@ def apps_in():
     assert not sh(f"ls /data/data/{APP}/cache/apps", check=False).strip(), "files were left behind"
 
 
+HOME = {"name": "The Bean", "lat": 37.7601, "lon": -122.4201, "address": "12 Mission St", "about": "Park behind it. Ring twice: 0501234567", "group": "Coffee", "icon": "☕", "star": True}
+
+
+def top():
+    return sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity'", check=False)
+
+
+def leads(what, t=40):
+    """A map app came to the front, with the way there"""
+    end = time.time() + t
+    while time.time() < end:
+        if what in top():
+            return
+        time.sleep(1)
+    raise RuntimeError(f"{what} isn't in front: {top()}")
+
+
+def offline(on):
+    for x in ("wifi", "data"):
+        sh(f"svc {x} {'disable' if on else 'enable'}")
+    time.sleep(4 if on else 12)
+
+
+@watched
+def list_comes():
+    """The list of places comes to the phone, and a tap starts the way there in Vela Maps"""
+    adb("install", "-g", VELA, timeout=240)
+    turn_on("vela_onboarding", "welcome_done", "location_prompt_done", "voice_prompt_done", "donate_prompt_done", "car_prompt_done")
+    adb("emu", "geo", "fix", str(FROM[1]), str(FROM[0]))
+    p = hub("POST", "/api/places", HOME, phone.web)[0]
+    p = p.get("place", p)
+    r = urllib.request.Request(phone.HUB + f"/api/places/{p['id']}/files?name=parking.txt", method="POST", data=b"Level 2, near the lift", headers={"X-S71": "1", "Cookie": phone.web, "Content-Type": "application/octet-stream"})
+    urllib.request.urlopen(r, timeout=20).read()
+    menu("Places")
+    wait("The Bean.*", t=40)
+    shot("places")
+    apps = [n.desc for n in screen() if n.desc.startswith(("Navigate with", "Show in"))]
+    print(apps)
+    assert any("Vela" in a for a in apps), apps
+    tap(wait("Navigate with Vela.* to The Bean"), 3)
+    leads("app.vela")
+    time.sleep(8)
+    shot("places-in-vela")
+    print("Vela:", "; ".join(dict.fromkeys(n.text or n.desc for n in screen() if n.text or n.desc))[:600])
+
+
+@watched
+def list_without_connection():
+    """Without a connection the list, the description and the file are still there"""
+    launch = f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {APP}/.BrowseActivity"
+    sh(launch, timeout=90)
+    menu("Places")
+    time.sleep(4)
+    offline(True)
+    try:
+        key("KEYCODE_BACK", 2)
+        menu("Places")
+        tap(wait("The Bean.*"), 2)
+        wait("(?s)Park behind it.*")
+        shot("place-offline")
+        tap(scroll_to("Open parking.txt"), 4)
+        assert not there("It can't be opened.*"), "the file isn't on the phone"
+        shot("place-file")
+        print("opened with:", top().strip())
+    finally:
+        offline(False)
+        key("KEYCODE_HOME")
+
+
+@watched
+def list_from_the_page():
+    """The hub's own page in the app starts it too; and it asks which app only once"""
+    menu("Places")
+    tap(wait("Add or change"), 8)
+    shot("places-page")
+    tap(wait("Navigate", t=40), 4)
+    if "PlacesActivity" in top():
+        shot("which-app")
+        tap(wait("Navigate with Vela.*"), 3)
+    leads("app.vela")
+
+
+@watched
+def list_from_a_map_app():
+    """A place shared from a map app lands in the list on every phone"""
+    sh("am start -a android.intent.action.SEND -t text/plain -n " + APP + "/.ClipSendActivity --es android.intent.extra.TEXT "
+       "$'Corner Books\nhttps://www.google.com/maps/place/Corner+Books/@37.7705,-122.4205,17z/data=!3d37.7705!4d-122.4205'")
+    tap(wait("Places: add it to the list"), 4)
+    shot("places-share")
+    tap(wait("Add", cls="Button"), 4)
+    l = hub("GET", "/api/places", cookie=phone.web)[0]["places"]
+    b = next(x for x in l if x["name"] == "Corner Books")
+    assert abs(b["lat"] - 37.7705) < 1e-4 and abs(b["lon"] + 122.4205) < 1e-4, b
+    menu("Places")
+    wait("Corner Books.*", t=30)
+    shot("places-two")
+
+
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
 PARTS = {  # two phones side by side: each takes a while
     "drives": (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed),
     "privacy": (installed, signed_in, shizuku_runs, privacy_check),
     "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, awake, apps_out, apps_in),
+    "navigate": (installed, signed_in, list_comes, list_without_connection, list_from_the_page, list_from_a_map_app),
     "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, which_place, vacation),
 }
 for f in PARTS[PART]:
