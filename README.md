@@ -130,6 +130,25 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 - **Put it on the home screen** makes a button that starts the way there at once.
 - Share a place from a map app to RaidPilot and choose **Places: add it to the list**. Changing and deleting is done on the hub's own page.
 
+**One-time codes** (menu → **One-time codes**, from version 2.7):
+
+- A code in a text message, an email or an app's notification goes on this phone's clipboard the moment it arrives, also without a connection. It can also say the code, remove the notification or mark the message as read.
+- With Shizuku one tap allows all it needs, including the codes that Android 15 and later hide from apps in notifications. **Check that it works** sends a real notification through Android itself.
+- Android sometimes stops passing notifications on without telling anyone. The app looks every quarter of an hour and when you unlock the phone, and puts it back.
+- No program finds every code. If one is missed, or something else is taken for one, add a word of your own or leave that sender alone.
+
+**Keep apps awake** (menu → **Keep apps awake**, from version 2.7, needs Shizuku):
+
+- Pick the apps the phone must not put to sleep, such as your mail app. RaidPilot takes them out of battery saving and puts them back in when you untick them. It looks again now and then, because some phones undo it.
+
+**Phone apps** (menu → **Phone apps**, from version 2.7):
+
+- Backs up this phone's apps to the hub, without their data, and installs all or some of them on another phone. With Shizuku both happen without a question for each app.
+
+**Notes** opens the hub's own page, with its editor made to fit the phone.
+
+**Back** twice leaves the app.
+
 **Vacation mode** (menu → **Timeline recording** → **I'm on vacation**):
 
 - It asks one thing, **Where are you?**: a country, and a town if you like. After that no place is asked about, and the hub gives every stay the likeliest name by itself. It fetches that country's place names if it doesn't have them.

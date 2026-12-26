@@ -128,4 +128,23 @@ public class HubUrlTest {
         for (String u : new String[]{"https://hub.example.com/app/flowchat/#/places", "https://evil.example/#/places", "https://hub.example.com@evil.example/#/places", "https://hub.example.com/#/placesx", "https://hub.example.com/#/clip?x=#/places", "https://hub.example.com/", "about:blank", null})
             assertFalse(String.valueOf(u), HubUrl.isPage("https://hub.example.com", u, "places"));
     }
+
+    @Test public void aPageInsideAnAppIsNotThatApp() {
+        java.util.Map<String, String> apps = new java.util.LinkedHashMap<>();
+        apps.put("app:flowchat", "/app/flowchat/");
+        apps.put("app:notes", "/app/flowchat/notes/");
+        apps.put("app:shelf", "/app/shelf/");
+        String h = "https://hub.example.com/app/";
+        assertEquals("app:notes", HubUrl.section(h + "flowchat/notes/#a.md", "app:flowchat", apps));
+        assertEquals("app:notes", HubUrl.section(h + "flowchat/notes/", "hub", apps));
+        assertNull(HubUrl.section(h + "flowchat/notes/#b.md", "app:notes", apps));
+        assertNull(HubUrl.section(h + "flowchat/api/notefiles/export", "app:notes", apps));
+        assertEquals("app:flowchat", HubUrl.section(h + "flowchat/", "app:notes", apps));
+        assertEquals("app:shelf", HubUrl.section(h + "shelf/?p=/x", "app:notes", apps));
+        assertNull(HubUrl.section(h + "flowchat/api/file/1", "app:flowchat", apps));
+        assertEquals("app:flowchat", HubUrl.section(h + "flowchat/api/file/1", "hub", apps));
+        assertNull(HubUrl.section(h + "flowchat/api/file/1", "win:1", apps));
+        assertEquals("app:notes", HubUrl.section(h + "flowchat/notes", "win:1", apps));
+        assertNull(HubUrl.section(h + "flowchatty/", "hub", apps));
+    }
 }

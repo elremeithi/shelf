@@ -98,13 +98,15 @@ final class HubUrl {
         if (!hub && p.equals("/login")) return "login";
         if (!hub && p.equals("/open")) return "open";
         if (!hub && p.equals("/")) return page(url);
-        for (Map.Entry<String, String> app : apps.entrySet()) {
+        String to = null, top = "", own = apps.getOrDefault(here, "");
+        for (Map.Entry<String, String> app : apps.entrySet()) { // the closest one: Notes is a page inside Flowchat
             String at = app.getValue().replaceAll("/+$", "");
-            if (at.isEmpty() || app.getKey().equals(here)) continue;
-            // From a window only an app's front page moves: a photo opened in a new window stays there.
-            if (p.equals(at) || p.equals(at + "/") || p.startsWith(at + "/") && !window) return app.getKey();
+            if (at.length() > top.length() && (p + "/").startsWith(at + "/")) { to = app.getKey(); top = at; }
         }
-        return null;
+        if (to == null || to.equals(here)) return null;
+        // From a window only an app's front page moves: a photo opened in a new window stays there. And what a
+        // page inside another app gets from that app (a file attached to a note) stays with the page.
+        return p.equals(top) || p.equals(top + "/") || !window && !own.startsWith(top + "/") ? to : null;
     }
 
     private static final Pattern NAME_CODED = Pattern.compile("filename\\*\\s*=\\s*UTF-8'[^']*'([^;\\s]+)", Pattern.CASE_INSENSITIVE);
