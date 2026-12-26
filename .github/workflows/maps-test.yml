@@ -48,6 +48,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends imagemagick >/dev/null
           mkdir -p "$RUNNER_TEMP/cfg" "$RUNNER_TEMP/files"
+          chmod 777 "$RUNNER_TEMP/files" # Flowchat keeps the notes there as user 99
           # RaidPilot as it's published; with its own part from the branch with the same name as this one, if there is one
           own=() repo="https://github.com/${GITHUB_REPOSITORY_OWNER}/s71-hub"
           if [ "$GITHUB_REF_NAME" != main ] && git ls-remote --exit-code --heads "$repo" "refs/heads/$GITHUB_REF_NAME" >/dev/null; then

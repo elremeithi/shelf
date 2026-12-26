@@ -220,7 +220,9 @@ def menu(entry):
     tap(wait("Menu", cls="ImageView"), 1.5)
     for _ in range(3):
         tap(scroll_to(entry, after="Close the menu"), 3)  # not a heading of the page behind it
-        if not there("Close the menu"):
+        if there("Change the hub's addresses…"):  # the list moved under the tap, which came down on the line at the top
+            key("KEYCODE_BACK", 2)
+        elif not there("Close the menu"):
             return
     raise RuntimeError(f"a tap on {entry!r} does nothing")
 
@@ -387,9 +389,9 @@ def settings_page():
 
 
 def pc_tools():
-    """PC tools, a page newer than the app's first list"""
-    menu("PC tools")
-    expect_title("PC tools")
+    """Tools, a page newer than the app's first list"""
+    menu("Tools")
+    expect_title("Tools")
     fine()
 
 

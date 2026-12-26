@@ -111,7 +111,12 @@ final class Drawer extends FrameLayout {
     // ---------- what's in it ----------
 
     /** Draws the menu again, when it's showing. */
-    void refresh() { if (open) fill(); }
+    void refresh() {
+        if (!open) return;
+        int at = pane.getScrollY();
+        fill();
+        pane.post(() -> pane.scrollTo(0, at)); // where the finger is about to be
+    }
 
     private void fill() {
         list.removeAllViews();
