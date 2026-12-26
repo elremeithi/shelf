@@ -100,9 +100,13 @@ def tap(n, rest=1.5):
     time.sleep(rest)
 
 
-def scroll_to(what, tries=8, under=-1):
+def scroll_to(what, tries=8, after=None):
+    """With `after`, only what comes after that on the screen's list: the menu is after the page behind it, which is listed too."""
     def seen():
-        return next((n for n in screen() if match(n, what) and n.box[3] - n.box[1] > 8 and n.box[1] > under), None)
+        nodes = screen()
+        if after:
+            nodes = nodes[next((i for i, n in enumerate(nodes) if match(n, after)), len(nodes)):]
+        return next((n for n in nodes if match(n, what) and n.box[3] - n.box[1] > 8), None)
 
     w, h = size()
     low = None
@@ -212,10 +216,9 @@ def menu(entry):
             if there("Menu"):
                 break
         key("KEYCODE_BACK", 2)
-    m = wait("Menu", cls="ImageView")
-    tap(m, 1.5)
+    tap(wait("Menu", cls="ImageView"), 1.5)
     for _ in range(3):
-        tap(scroll_to(entry, under=m.box[3]), 3)  # not the name of the page that's open, in the bar behind the menu
+        tap(scroll_to(entry, after="Close the menu"), 3)  # not a heading of the page behind it
         if not there("Close the menu"):
             return
     raise RuntimeError(f"a tap on {entry!r} does nothing")
