@@ -802,7 +802,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
 
     // ---------- the way to a place, from the hub's own page ----------
 
-    boolean isPlaces(String page) { return !base.isEmpty() && page.startsWith(base + "/") && page.contains("#/places") && page.indexOf('/', base.length() + 1) < 0; }
+    boolean isPlaces(String page) { return HubUrl.isPage(base, page, "places"); }
 
     /** The page says which place, with all that's needed: the phone starts its map app. */
     void goTo(Uri u) {

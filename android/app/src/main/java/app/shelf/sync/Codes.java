@@ -200,8 +200,12 @@ final class Codes {
         }
         if (!seesNotifications(c)) ClipWatch.shell("cmd", "notification", "allow_listener", listener(c));
         if (!seesTexts(c)) ClipWatch.shell("pm", "grant", me, Manifest.permission.RECEIVE_SMS);
-        if (ready(c)) sp(c).edit().putBoolean("worked", true).apply(); // from now on it's put back when Android takes it away
+        for (int i = 0; i < 20 && !ready(c); i++) Thread.sleep(150); // Android writes it down a moment later
+        if (ready(c)) works(c);
     }
+
+    /** All of it is there: from now on it's put back when Android takes it away. */
+    static void works(Context c) { if (!sp(c).getBoolean("worked", false)) sp(c).edit().putBoolean("worked", true).apply(); }
 
     /** When Android last had to be asked for the connection, so it isn't asked all the time. */
     private static long asked;
@@ -211,17 +215,21 @@ final class Codes {
      * savers) and tells nobody. Looks whether everything is still there, and puts it back; without
      * Shizuku it can only say so. Called when the phone is unlocked and every quarter of an hour.
      */
-    static void check(Context ctx) {
+    static void check(Context ctx) { check(ctx, null); }
+
+    /** changed runs when something was put back. */
+    static void check(Context ctx, Runnable changed) {
         Context c = ctx.getApplicationContext();
         if (!wanted(c)) return;
         Ui.IO.execute(() -> {
             try {
                 boolean shizuku = ClipWatch.shizukuAllowed(), was = sp(c).getBoolean("worked", false);
                 if (ready(c)) {
-                    if (!was) sp(c).edit().putBoolean("worked", true).apply();
+                    works(c);
                 } else if (was && shizuku) {
                     allow(c);
                     if (ready(c)) mended(c, "Android had taken a permission away");
+                    if (changed != null) changed.run();
                 } else if (was) {
                     broken(c);
                     return;

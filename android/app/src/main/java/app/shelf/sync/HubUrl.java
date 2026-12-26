@@ -52,6 +52,13 @@ final class HubUrl {
         return under.isEmpty() || p.equals(under) || p.startsWith(under + "/");
     }
 
+    /** Whether that's the hub's own page of this name ("https://hub.example.com/#/places"), and not an app in it or another site. */
+    static boolean isPage(String base, String url, String name) {
+        if (url == null || !inside(base, url) || !path(url).replaceAll("/+$", "").equals(path(base).replaceAll("/+$", ""))) return false;
+        int i = url.indexOf('#');
+        return i > 0 && url.substring(i).matches("#/" + name + "([/?].*)?");
+    }
+
     /** The path of a web address: "/" when it has none. */
     static String path(String url) {
         Matcher m = HTTP.matcher(url == null ? "" : url);

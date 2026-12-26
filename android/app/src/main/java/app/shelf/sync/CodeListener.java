@@ -50,6 +50,7 @@ public class CodeListener extends NotificationListenerService {
     public void onListenerConnected() {
         live = this;
         Log.i(ClipService.TAG, "notifications: connected");
+        if (Codes.ready(this)) Codes.works(this);
         try {
             RankingMap ranks = getCurrentRanking();
             for (StatusBarNotification s : getActiveNotifications()) {

@@ -56,7 +56,7 @@ public class CodesActivity extends Activity {
         super.onDestroy();
     }
 
-    @Override protected void onResume() { super.onResume(); Codes.check(this); draw(); }
+    @Override protected void onResume() { super.onResume(); Codes.check(this, () -> runOnUiThread(() -> { if (!isDestroyed()) draw(); })); draw(); }
     @Override public boolean onNavigateUp() { finish(); return true; }
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) { super.onRequestPermissionsResult(code, perms, res); if (code == SMS_REQ) draw(); }
 
@@ -72,6 +72,7 @@ public class CodesActivity extends Activity {
 
         boolean wanted = Codes.wanted(this), shizuku = ClipWatch.shizukuRunning();
         String missing = Codes.missing(this); // asked once: it can change while this is drawn
+        if (missing.isEmpty()) Codes.works(this);
         if (wanted && !missing.isEmpty()) needs(shizuku, missing);
         else if (wanted) {
             LinearLayout c = Ui.card(this);

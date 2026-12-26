@@ -100,9 +100,9 @@ def tap(n, rest=1.5):
     time.sleep(rest)
 
 
-def scroll_to(what, tries=8):
+def scroll_to(what, tries=8, under=-1):
     def seen():
-        return next((n for n in screen() if match(n, what) and n.box[3] - n.box[1] > 8), None)
+        return next((n for n in screen() if match(n, what) and n.box[3] - n.box[1] > 8 and n.box[1] > under), None)
 
     w, h = size()
     low = None
@@ -212,9 +212,10 @@ def menu(entry):
             if there("Menu"):
                 break
         key("KEYCODE_BACK", 2)
-    tap(wait("Menu", cls="ImageView"), 1.5)
+    m = wait("Menu", cls="ImageView")
+    tap(m, 1.5)
     for _ in range(3):
-        tap(scroll_to(entry), 3)
+        tap(scroll_to(entry, under=m.box[3]), 3)  # not the name of the page that's open, in the bar behind the menu
         if not there("Close the menu"):
             return
     raise RuntimeError(f"a tap on {entry!r} does nothing")

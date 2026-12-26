@@ -314,6 +314,7 @@ public class ClipActivity extends Activity {
     }
 
     static boolean listenerAllowed(android.content.Context c) {
+        if (Build.VERSION.SDK_INT >= 27) return c.getSystemService(android.app.NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(c, CodeListener.class));
         String flat = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
         return flat != null && flat.contains(new ComponentName(c, CodeListener.class).flattenToString());
     }

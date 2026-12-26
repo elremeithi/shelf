@@ -120,4 +120,12 @@ public class HubUrlTest {
                 "blob:https://hub.example.com/1", "about:blank", "s71hub:approve?request=1", "android-app://x", "market://x", "caldavs://x", "xdavx5://x", ""})
             assertFalse(u, HubUrl.leaves(u, true));
     }
+
+    @Test public void onlyTheHubsOwnPageIsThatPage() {
+        for (String u : new String[]{"https://hub.example.com/#/places", "https://hub.example.com/?x=1#/places", "https://hub.example.com/#/places/12", "https://hub.example.com:443/#/places"})
+            assertTrue(u, HubUrl.isPage("https://hub.example.com", u, "places"));
+        assertTrue(HubUrl.isPage("http://10.0.2.2:8080", "http://10.0.2.2:8080/#/places", "places"));
+        for (String u : new String[]{"https://hub.example.com/app/flowchat/#/places", "https://evil.example/#/places", "https://hub.example.com@evil.example/#/places", "https://hub.example.com/#/placesx", "https://hub.example.com/#/clip?x=#/places", "https://hub.example.com/", "about:blank", null})
+            assertFalse(String.valueOf(u), HubUrl.isPage("https://hub.example.com", u, "places"));
+    }
 }
