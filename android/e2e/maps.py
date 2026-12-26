@@ -361,7 +361,7 @@ def copies():
     sh("input keycombination KEYCODE_CTRL_LEFT KEYCODE_C")
     time.sleep(6)
     shot("copied-elsewhere")
-    got = [i.get("text") for i in hub("GET", "/api/clip", cookie=phone.web)[0]["items"]]
+    got = [i.get("text") for i in clips()]
     assert text in got, got
 
 
@@ -504,12 +504,17 @@ def post(what):
     print("post:", " ".join(out.split())[:200])
 
 
+def clips():
+    """What the hub has sent on; it may say null while that's nothing."""
+    return hub("GET", "/api/clip", cookie=phone.web)[0]["items"] or []
+
+
 def code_arrives(what, code, how):
     """Brings a code and looks for it in the app's list, and among what the hub sent on"""
     how()
     for _ in range(15):
         time.sleep(1)
-        got = [i.get("code") for i in hub("GET", "/api/clip", cookie=phone.web)[0]["items"]]
+        got = [i.get("code") for i in clips()]
         if code in got:
             break
     else:
@@ -525,10 +530,10 @@ def codes_come():
     code_arrives("notification", "4417", lambda: post("-t 'Example Bank' b1 'Your OTP is 4417 for AED 1,250.00 at SHOP 88213 on 12/12. Call 600 123 456 if this was not you'"))
     code_arrives("conversation", "88-20-15".replace("-", ""), lambda: post("-S messaging --conversation 'Mail' --message 'Example:Hello there' --message 'Example:Use 882015 to finish signing in' b2 'x'"))
     code_arrives("Arabic", "602913", lambda: post("-t 'بريد' b3 'رمز التحقق الخاص بك هو 602913 وهو صالح لمدة 10 دقائق'"))
-    was = len(hub("GET", "/api/clip", cookie=phone.web)[0]["items"])
+    was = len(clips())
     post("-t 'Shop' b4 'Your order 5521873 for AED 250 arrives on 24 December between 1400 and 1800'")
     time.sleep(5)
-    assert len(hub("GET", "/api/clip", cookie=phone.web)[0]["items"]) == was, "an order number was taken for a code"
+    assert len(clips()) == was, "an order number was taken for a code"
     # it's on the clipboard: another app can paste it
     sh("am start -W -a android.settings.APP_SEARCH_SETTINGS", timeout=60)
     time.sleep(4)
