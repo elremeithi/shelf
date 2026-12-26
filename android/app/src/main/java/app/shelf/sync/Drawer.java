@@ -28,7 +28,8 @@ final class Drawer extends FrameLayout {
     private final View shade;
     private final ScrollView pane;
     private final LinearLayout list;
-    private boolean open, editing;
+    private boolean open, editing, touched, stale;
+    private String drawn = "";
     private float downX, downY;
     private boolean sliding;
 
@@ -83,6 +84,19 @@ final class Drawer extends FrameLayout {
         shade.animate().alpha(0).setDuration(150);
     }
 
+    /** Redrawing takes the line away from under a finger, and its tap is lost: that waits until the finger is gone. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) touched = true;
+        boolean out = super.dispatchTouchEvent(e);
+        if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) postDelayed(() -> { // after the tap itself
+            touched = false;
+            if (stale) refresh();
+        }, 100);
+        return out;
+    }
+
     /** Sliding the menu to the left closes it. */
     @Override
     public boolean onInterceptTouchEvent(MotionEvent e) {
@@ -110,15 +124,26 @@ final class Drawer extends FrameLayout {
 
     // ---------- what's in it ----------
 
-    /** Draws the menu again, when it's showing. */
+    /** Draws the menu again, when it's showing and something in it has changed. */
     void refresh() {
-        if (!open) return;
+        stale = open && touched;
+        if (!open || touched || drawn.equals(state())) return;
         int at = pane.getScrollY();
         fill();
         pane.post(() -> pane.scrollTo(0, at)); // where the finger is about to be
     }
 
+    /** Everything the menu shows that can change. */
+    private String state() {
+        StringBuilder s = new StringBuilder(a.base).append(a.signedOut).append(editing).append(a.where()).append(Hub.me(a).optString("user")).append(Hub.me(a).optBoolean("assistant"));
+        for (Hub.Item it : Hub.menu(a)) s.append('\n').append(it.id).append(' ').append(it.name).append(' ').append(it.path).append(' ').append(it.state);
+        for (String k : a.windows()) s.append('\n').append(k).append(' ').append(a.name(k));
+        for (Prefs.Server v : Prefs.servers(a)) s.append('\n').append(v.id).append(' ').append(v.label());
+        return s.toString();
+    }
+
     private void fill() {
+        drawn = state();
         list.removeAllViews();
         head();
         List<Hub.Item> menu = Hub.menu(a);

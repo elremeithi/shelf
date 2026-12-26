@@ -218,12 +218,16 @@ def menu(entry):
                 break
         key("KEYCODE_BACK", 2)
     tap(wait("Menu", cls="ImageView"), 1.5)
-    for _ in range(3):
-        tap(scroll_to(entry, after="Close the menu"), 3)  # not a heading of the page behind it
+    for i in range(3):
+        n = scroll_to(entry, after="Close the menu")  # not a heading of the page behind it
+        tap(n, 3)
         if there("Change the hub's addresses…"):  # the list moved under the tap, which came down on the line at the top
             key("KEYCODE_BACK", 2)
         elif not there("Close the menu"):
             return
+        print(f"NOTE the menu is still there after a tap on {n}:", "; ".join(repr(x) for x in screen() if x.text)[:900], sh("dumpsys window | grep mCurrentFocus", check=False).strip(), flush=True)
+        if not i:
+            shot("menu-tap")
     raise RuntimeError(f"a tap on {entry!r} does nothing")
 
 
