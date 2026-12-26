@@ -691,6 +691,10 @@ def ready():
     global IME, web
     IME = sh("settings get secure default_input_method").strip()
     web = hub("POST", "/api/login", {"user": "admin", "password": PASS})[1]
+    try:
+        hub("PUT", "/api/guides", {"quiet": True}, web)  # a setup guide opening by itself would be over what's tapped
+    except urllib.error.HTTPError:
+        pass  # an older hub has none
     adb("root", check=False)
     time.sleep(3)
     adb("wait-for-device")
