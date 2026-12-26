@@ -726,13 +726,38 @@ def list_from_a_map_app():
     shot("places-two")
 
 
+@watched
+def notes():
+    """Notes is in the menu: ready with one tap, and what is typed on the phone is a file on the server"""
+    menu("Notes")
+    tap(wait("Start", cls="Button"), 6)
+    wait("Bring notes in, take them out")  # shown when there are no notes yet
+    shot("notes-bring-in")
+    tap(wait("Close|✕", cls="Button"), 2)
+    tap(wait("New note", cls="Button"), 4)
+    sh("input text 'Shopping'")
+    key("KEYCODE_ENTER", 1)
+    sh("input text 'Milk%sand%sbread'")
+    time.sleep(6)
+    shot("notes-typed")
+    was = lambda: hub("GET", "/app/flowchat/api/notefiles/note?p=Shopping.md", cookie=phone.web)[0]
+    print(json.dumps(was())[:400])
+    assert "Milk and bread" in json.dumps(was())
+    key("KEYCODE_BACK", 1)  # the keyboard
+    if there("Back to the list"):
+        key("KEYCODE_BACK", 2)
+    wait("Search all notes|Shopping.*")
+    phone.expect_title("Notes")
+    shot("notes-list")
+
+
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
 PARTS = {  # two phones side by side: each takes a while
     "drives": (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed),
     "privacy": (installed, signed_in, shizuku_runs, privacy_check),
     "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, awake, apps_out, apps_in),
-    "navigate": (installed, signed_in, list_comes, list_without_connection, list_from_the_page, list_from_a_map_app),
+    "navigate": (installed, signed_in, list_comes, list_without_connection, list_from_the_page, list_from_a_map_app, notes),
     "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, which_place, vacation),
 }
 for f in PARTS[PART]:

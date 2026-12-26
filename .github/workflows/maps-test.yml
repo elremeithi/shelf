@@ -1,7 +1,7 @@
 # What the app does with the real Shizuku: fetches a drive from the real Vela Maps, the way the app does it,
 # and records one closely while Vela Maps leads the way. Then: "Are you at The Bean?" and its answers,
 # vacation mode, and power saving; the privacy check; one-time codes, keeping apps awake,
-# starting the way to a place on the list, and putting a phone's apps on another one (android/e2e/maps.py). Vela changes often, so this also runs once a month; it publishes nothing.
+# starting the way to a place on the list, putting a phone's apps on another one, and a first note (android/e2e/maps.py). Vela changes often, so this also runs once a month; it publishes nothing.
 name: maps test
 on:
   workflow_dispatch:
