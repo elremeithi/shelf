@@ -30,7 +30,8 @@ def sh(cmd, **k):
 
 
 class Node:
-    def __init__(self, e):
+    def __init__(self, e, inside=()):
+        self.inside = inside  # what it's in, from the outermost on
         self.text, self.desc, self.cls = e.get("text", ""), e.get("content-desc", ""), e.get("class", "").split(".")[-1]
         self.pkg, self.password = e.get("package", ""), e.get("password") == "true"
         self.checked, self.box = e.get("checked") == "true", list(map(int, re.findall(r"-?\d+", e.get("bounds", "0 0 0 0"))))
@@ -43,12 +44,30 @@ class Node:
         return self.box[2] > self.box[0] and self.box[3] > self.box[1]
 
 
+def nodes_of(xml):
+    def walk(e, inside):
+        for c in e:
+            yield c, inside
+            yield from walk(c, (*inside, c))
+    return [n for n in (Node(e, inside) for e, inside in walk(ET.fromstring(xml), ())) if n.seen]
+
+
+def in_menu(nodes):
+    """Only the menu's own lines. The page behind it is on Android's list too, sometimes before the menu and
+    sometimes after it, and its title may be the very word that's looked for."""
+    shade = next((n for n in nodes if match(n, "Close the menu")), None)
+    if not shade:
+        return []
+    beside = [e for e in shade.inside[-1] if e.get("class", "").endswith("ScrollView")]
+    return [n for n in nodes if any(p is e for p in n.inside for e in beside)]
+
+
 def screen():
     for _ in range(8):
         out = adb("exec-out", "uiautomator dump /dev/tty 2>&1", check=False, timeout=40)
         m = re.search(r"<\?xml.*</hierarchy>", out, re.S)
         if m:
-            nodes = [n for n in map(Node, ET.fromstring(m.group(0)).iter("node")) if n.seen]
+            nodes = nodes_of(m.group(0))
             if any(re.match("Allow RaidPilot to send you notifications", n.text) for n in nodes):  # Android's own question
                 tap(next(n for n in nodes if n.text == "Allow"))
                 continue
@@ -101,13 +120,10 @@ def tap(n, rest=1.5):
     time.sleep(rest)
 
 
-def scroll_to(what, tries=8, after=None):
-    """With `after`, only what comes after that on the screen's list: the menu is after the page behind it, which is listed too."""
+def scroll_to(what, tries=8, of=lambda nodes: nodes):
+    """`of` picks the part of the screen to look at."""
     def seen():
-        nodes = screen()
-        if after:
-            nodes = nodes[next((i for i, n in enumerate(nodes) if match(n, after)), len(nodes)):]
-        return next((n for n in nodes if match(n, what) and n.box[3] - n.box[1] > 8), None)
+        return next((n for n in of(screen()) if match(n, what) and n.box[3] - n.box[1] > 8), None)
 
     w, h = size()
     low = None
@@ -219,11 +235,9 @@ def menu(entry):
         key("KEYCODE_BACK", 2)
     tap(wait("Menu", cls="ImageView"), 1.5)
     for i in range(3):
-        n = scroll_to(entry, after="Close the menu")  # not a heading of the page behind it
+        n = scroll_to(entry, of=in_menu)
         tap(n, 3)
-        if there("Change the hub's addresses…"):  # the list moved under the tap, which came down on the line at the top
-            key("KEYCODE_BACK", 2)
-        elif not there("Close the menu"):
+        if not there("Close the menu"):
             return
         print(f"NOTE the menu is still there after a tap on {n}:", "; ".join(repr(x) for x in screen() if x.text)[:900], sh("dumpsys window | grep mCurrentFocus", check=False).strip(), flush=True)
         if not i:
