@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Application;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.view.View;
@@ -22,6 +23,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 
 import java.util.Arrays;
@@ -149,6 +151,31 @@ public class WidgetsTest {
         assertEquals("go-pihole", Go.find(c, "#/pihole").id());
         assertEquals("go-do-send", Go.find(c, "do:send").id());
         assertNull(Go.find(c, "app:gone"));
+        for (Go.Target t : Go.all(c)) {
+            if (t.key.equals("do:sync")) continue; // opens nothing
+            Go.run(c, t.key);
+            assertNotNull(t.key + " opens nothing", Shadows.shadowOf((Application) c).getNextStartedActivity());
+        }
+    }
+
+    /** Signed in for the clipboard, Places has a screen of its own on the phone; it's among the apps either way, once. */
+    @Test
+    public void placesIsAmongTheApps() throws Exception {
+        assertEquals(Go.Kind.PHONE, Go.find(c, "do:places").kind); // a hub without it
+        Hub.saveMe(c, new JSONObject().put("menu", new JSONArray()
+                .put(new JSONObject().put("id", "shelf").put("name", "Shelf").put("path", "/app/shelf/"))
+                .put(new JSONObject().put("id", "places").put("name", "Places").put("path", ""))));
+        Widgets.sp(c).edit().putString("pick:7", "[\"#/places\"]").commit(); // chosen before the phone signed in
+        for (String key : new String[]{"#/places", "do:places"}) {
+            if (key.equals("do:places")) ClipClient.sp(c).edit().putString("hub", "https://hub.example.com").putString("token", "t").commit();
+            int n = 0;
+            for (Go.Target t : Go.all(c)) if (t.name.equals("Places")) { n++; assertEquals(key, t.key); assertEquals(Go.Kind.APP, t.kind); }
+            assertEquals(1, n);
+            assertEquals("go-places", Go.find(c, "#/places").id()); // held in the menu, or from the page's own menu
+            assertEquals(key, Go.find(c, "#/places").key);
+            assertEquals(2, Widgets.apps(c, 1).size());
+            assertEquals(key, Widgets.apps(c, 7).get(0).key);
+        }
     }
 
     @Test

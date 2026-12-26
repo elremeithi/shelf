@@ -32,7 +32,7 @@ final class Go {
         final Kind kind;
         Target(String key, String name, int icon, Kind kind) { this.key = key; this.name = name; this.icon = icon; this.kind = kind; }
         /** The same for an app in every version, so a shortcut keeps working and gets a new icon or name. */
-        String id() { return "go-" + key.replaceFirst("^(app:|#/)", "").replace(':', '-'); }
+        String id() { return places(key) ? "go-places" : "go-" + key.replaceFirst("^(app:|#/)", "").replace(':', '-'); }
     }
 
     /** Everything there is, in the menu's order. */
@@ -40,7 +40,8 @@ final class Go {
         List<Target> out = new ArrayList<>();
         boolean hub = !Hub.usual(c).isEmpty();
         List<Hub.Item> menu = Hub.menu(c);
-        for (Hub.Item it : menu) if (!ownScreen(c, it.id)) out.add(new Target(it.key(), it.name, Hub.icon(c, it.id), Kind.APP));
+        boolean places = false;
+        for (Hub.Item it : menu) { out.add(of(c, it)); places |= places(it.key()); }
         if (hub) {
             out.add(new Target("#/home", "Dashboard", R.drawable.hub_home, Kind.PAGE));
             out.add(new Target("#/clipboard", "Clipboard", R.drawable.hub_clip, Kind.PAGE));
@@ -50,6 +51,7 @@ final class Go {
             out.add(new Target("#/public", "Public page", R.drawable.hub_globe, Kind.PAGE));
             out.add(new Target("#/firewall", "Firewall", R.drawable.hub_shield, Kind.PAGE));
             out.add(new Target("#/logs", "Logs", R.drawable.hub_logs, Kind.PAGE));
+            out.add(new Target("#/guides", "Setup guides", R.drawable.hub_guides, Kind.PAGE));
             out.add(new Target("#/settings", "Settings", R.drawable.hub_settings, Kind.PAGE));
         }
         out.add(new Target("do:send", "Send clipboard", R.drawable.ic_send, Kind.PHONE));
@@ -58,16 +60,33 @@ final class Go {
         out.add(new Target("do:clip", "Clipboard sync", R.drawable.ic_clip, Kind.PHONE));
         out.add(new Target("do:tv", "Play on a TV", R.drawable.ic_cast, Kind.PHONE));
         out.add(new Target("do:unlock", "Unlock the server", R.drawable.ic_key, Kind.PHONE));
-        out.add(new Target("do:places", "Places", R.drawable.hub_places, Kind.PHONE));
+        if (!places) out.add(new Target("do:places", "Places", R.drawable.hub_places, Kind.PHONE)); // else it's among the apps
         out.add(new Target("do:record", "Timeline recording", R.drawable.ic_place, Kind.PHONE));
+        out.add(new Target("do:codes", "One-time codes", R.drawable.ic_code, Kind.PHONE));
+        out.add(new Target("do:awake", "Keep apps awake", R.drawable.ic_awake, Kind.PHONE));
+        out.add(new Target("do:apps", "Phone apps", R.drawable.ic_apps, Kind.PHONE));
+        out.add(new Target("do:privacy", "Privacy check", R.drawable.ic_eye, Kind.PHONE));
         return out;
     }
 
     /** Places has a screen of its own on the phone, which works without a connection too. */
     static boolean ownScreen(Context c, String id) { return id.equals("places") && ClipClient.signedIn(c); }
 
+    /** A line of the hub's menu. */
+    static Target of(Context c, Hub.Item it) {
+        return new Target(ownScreen(c, it.id) ? "do:places" : it.key(), it.name, Hub.icon(c, it.id), Kind.APP);
+    }
+
+    /** Places has two keys: the hub's page, and the phone's own screen once it's signed in. A choice made by one holds for the other. */
+    private static boolean places(String key) { return key.equals("#/places") || key.equals("do:places"); }
+
+    static boolean among(List<String> keys, Target t) {
+        for (String k : keys) if (k.equals(t.key) || places(k) && places(t.key)) return true;
+        return false;
+    }
+
     static Target find(Context c, String key) {
-        for (Target t : all(c)) if (t.key.equals(key)) return t;
+        for (Target t : all(c)) if (among(java.util.Collections.singletonList(key), t)) return t;
         return null;
     }
 
@@ -85,8 +104,12 @@ final class Go {
             case "do:clip": i = new Intent(c, ClipActivity.class); break;
             case "do:tv": i = BrowseActivity.at(c, "").putExtra("tv", true); break;
             case "do:unlock": i = new Intent(c, UnlockActivity.class); break;
-            case "do:places": i = new Intent(c, PlacesActivity.class); break;
+            case "do:places": i = new Intent(c, PlacesActivity.class); Hub.used(c, "#/places"); break;
             case "do:record": i = new Intent(c, TimelineActivity.class); break;
+            case "do:codes": i = new Intent(c, CodesActivity.class); break;
+            case "do:awake": i = new Intent(c, AwakeActivity.class); break;
+            case "do:apps": i = new Intent(c, AppsActivity.class); break;
+            case "do:privacy": i = new Intent(c, PrivacyActivity.class); break;
             default: i = key.startsWith("do:") ? null : BrowseActivity.at(c, key);
         }
         if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

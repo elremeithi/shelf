@@ -20,6 +20,8 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.text.util.Linkify;
 import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.webkit.MimeTypeMap;
 import android.widget.Button;
@@ -125,6 +127,23 @@ public class PlacesActivity extends Activity {
         });
     }
 
+    @Override
+    public boolean onCreateOptionsMenu(Menu m) {
+        m.add(0, 1, 0, "Add to the home screen");
+        return true;
+    }
+
+    /** A single place has a button for it on its own page. */
+    @Override
+    public boolean onPrepareOptionsMenu(Menu m) { m.findItem(1).setVisible(sel.isEmpty() && go == null); return true; }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem i) {
+        if (i.getItemId() != 1) return super.onOptionsItemSelected(i);
+        Go.pin(this, Go.find(this, "do:places"));
+        return true;
+    }
+
     @Override public boolean onNavigateUp() { if (sel.isEmpty()) finish(); else back(); return true; }
 
     @Override @SuppressWarnings("deprecation")
@@ -136,6 +155,7 @@ public class PlacesActivity extends Activity {
 
     private void draw() {
         if (isDestroyed() || isFinishing()) return;
+        invalidateOptionsMenu();
         if (go != null) { setTitle("Start the way there"); ask(); return; }
         JSONObject p = one(sel);
         if (p != null) { setTitle("Place"); detail(p); return; }

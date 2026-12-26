@@ -199,6 +199,7 @@ final class Drawer extends FrameLayout {
             page(R.drawable.hub_power, "Server", "#/server");
             page(R.drawable.hub_shield, "Firewall", "#/firewall");
             page(R.drawable.hub_logs, "Logs", "#/logs");
+            page(R.drawable.hub_guides, "Setup guides", "#/guides");
             page(R.drawable.hub_settings, "Settings", "#/settings");
             row(R.drawable.hub_out, "Sign out", null, a::confirmSignOut);
         }

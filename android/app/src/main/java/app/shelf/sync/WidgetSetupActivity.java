@@ -33,7 +33,7 @@ public class WidgetSetupActivity extends Activity {
             x.setTextSize(16);
             x.setTextColor(getColor(R.color.text));
             x.setTag(t.key);
-            x.setChecked(on.contains(t.key));
+            x.setChecked(Go.among(on, t));
             x.setMinHeight(Ui.dp(this, 48));
             x.setPadding(Ui.dp(this, 10), 0, 0, 0);
             x.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{getColor(R.color.gold), getColor(R.color.dim)}));

@@ -183,8 +183,9 @@ final class Hub {
         List<ShortcutInfo> list = new ArrayList<>();
         StringBuilder sig = new StringBuilder("gold\n"); // another word here draws every icon again
         for (Item it : all.subList(0, Math.min(4, all.size()))) {
-            sig.append(it.key()).append(it.name).append('\n');
-            list.add(Go.info(c, new Go.Target(it.key(), it.name, icon(c, it.id), Go.Kind.APP), list.size()));
+            Go.Target t = Go.of(c, it);
+            sig.append(t.key).append(t.name).append('\n');
+            list.add(Go.info(c, t, list.size()));
         }
         if (sig.toString().equals(sp.getString("shortcuts", ""))) return;
         try {

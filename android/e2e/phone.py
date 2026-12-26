@@ -487,7 +487,7 @@ def copied():
 def add(what):
     """Adds a shortcut or widget with the app's own button, and says yes to Android's question."""
     menu("Widgets and shortcuts")
-    tap(scroll_to("Add " + what, 14), 3)
+    tap(scroll_to("Add " + what, 18), 3)
     yes = wait("(?i)add to home screen|add automatically|add", 30, cls="Button", ours=False)
     shot("add-" + what.lower().replace(" ", "-"))
     tap(yes, 3)
@@ -521,12 +521,16 @@ def at_home(what):
 
 def shortcuts():
     """Shortcuts of an app, a hub page and the phone's own part, each with its icon, open the right thing"""
-    for name in ("Flowchat", "Firewall", "Unlock the server"):
+    for name in ("Flowchat", "Places", "Firewall", "Unlock the server"):
         add(name)
     at_home("Flowchat")
     shot("shortcuts-at-home")
     tap(at_home("Flowchat"), 4)
     expect_title("Flowchat")
+    tap(at_home("Places"), 4)  # the phone's own screen, as it's signed in for the clipboard
+    wait("There are no places yet.*")
+    shot("places-from-home")
+    key("KEYCODE_BACK")
     tap(at_home("Firewall"), 4)
     expect_title("Firewall")
     tap(at_home("Unlock the server"), 4)

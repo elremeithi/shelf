@@ -337,7 +337,7 @@ final class Widgets {
     static List<Go.Target> apps(Context c, int id) {
         List<String> on = picks(c, id);
         List<Go.Target> out = new ArrayList<>();
-        for (Go.Target t : Go.all(c)) if (on.isEmpty() ? t.kind == Go.Kind.APP : on.contains(t.key)) out.add(t);
+        for (Go.Target t : Go.all(c)) if (on.isEmpty() ? t.kind == Go.Kind.APP : Go.among(on, t)) out.add(t);
         return out;
     }
 
