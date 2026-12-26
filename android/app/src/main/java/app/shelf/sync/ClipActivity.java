@@ -245,33 +245,13 @@ public class ClipActivity extends Activity {
         Ui.add(page, Ui.text(this, "This phone", 13, R.color.dim, true), 22);
         toggle("on", true, "Clipboard sync", "Off: nothing is sent or received, and the background connection stops.");
         toggle("receive", true, "Receive from my other devices", "Text and pictures copied on your PC go on this phone's clipboard, ready to paste.");
-        toggle("sendCodes", true, "Send codes to my PC", "A text message or app alert with a one-time code goes to your PC the moment it arrives, with no tap here. Nothing else leaves the phone.");
-        toggle("autoCopyCodes", false, "Copy codes from my PC straight away", "Off: they pop up with a Copy code button.");
         toggle("notifyAll", false, "Notify for everything", "Off: only codes pop up; text and pictures arrive quietly.");
 
-        boolean listen = listenerAllowed(this);
-        boolean sms = !getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
-                || checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED;
-        if (ClipClient.sendCodes(this) && !sms) {
-            LinearLayout warn = Ui.card(this);
-            warn.addView(Ui.text(this, "Let this app see incoming text messages, so a code goes to your PC the moment it arrives, with no tap. Only messages with a code are sent, and none are stored. This also works when Android hides codes in notifications (Android 15 and later).", 14, R.color.text, false));
-            Button allow = Ui.button(this, "Allow text messages", true);
-            allow.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS}, 2));
-            Ui.add(warn, allow, 10);
-            Ui.add(warn, Ui.text(this, "If Android says the setting is restricted: App info → ⋮ → Allow restricted settings, then try again.", 13, R.color.dim, false), 8);
-            Ui.add(page, warn, 12);
-        }
-        if (ClipClient.sendCodes(this) && !listen) {
-            LinearLayout warn = Ui.card(this);
-            warn.addView(Ui.text(this, "To send codes from app alerts (banks, sign-in apps) and from messaging apps, allow notification access for RaidPilot. On Android 13 and later, for an app not installed from the Play Store, first open this app's App info, tap ⋮ and \"Allow restricted settings\".", 14, R.color.text, false));
-            Button allow = Ui.button(this, "Allow notification access", true);
-            allow.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-            Ui.add(warn, allow, 10);
-            Button info = Ui.button(this, "Open App info", false);
-            info.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
-            Ui.add(warn, info, 8);
-            Ui.add(page, warn, 12);
-        }
+        Button codes = Ui.button(this, "One-time codes", false);
+        codes.setOnClickListener(v -> startActivity(new Intent(this, CodesActivity.class)));
+        Ui.add(page, codes, 8);
+        Ui.add(page, Ui.text(this, Codes.wanted(this) && !Codes.ready(this) ? "Codes from messages: something is missing (" + Codes.missing(this) + ")." : CodesActivity.sum(this), 13, R.color.dim, false), 6);
+
         PowerManager pm = getSystemService(PowerManager.class);
         if (!pm.isIgnoringBatteryOptimizations(getPackageName())) {
             LinearLayout warn = Ui.card(this);
@@ -350,7 +330,6 @@ public class ClipActivity extends Activity {
         sw.setOnCheckedChangeListener((v, on) -> {
             ClipClient.sp(this).edit().putBoolean(key, on).apply();
             if (key.equals("on")) ClipService.sync(this);
-            if (key.equals("sendCodes")) draw();
         });
         row.addView(sw);
         row.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));

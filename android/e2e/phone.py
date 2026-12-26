@@ -335,7 +335,7 @@ def flowchat():
 
 
 def back():
-    """Back goes to the app before, then Dashboard, and then leaves"""
+    """Back goes to the app before, then Dashboard, and twice there leaves"""
     for _ in range(4):
         key("KEYCODE_BACK")
         if title() == "Shelf":
@@ -345,6 +345,17 @@ def back():
         key("KEYCODE_BACK")
         if title() == "Dashboard":
             break
+    expect_title("Dashboard")
+    front = lambda: APP in sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
+    time.sleep(3)
+    key("KEYCODE_BACK", 4)  # once stays, also when another one comes much later
+    assert front(), "one press of back leaves the app"
+    key("KEYCODE_BACK", 4)
+    assert front(), "two presses with seconds between them leave the app"
+    sh("input keyevent KEYCODE_BACK; sleep 0.4; input keyevent KEYCODE_BACK")
+    time.sleep(2)
+    assert not front(), "back twice doesn't leave the app"
+    launch()
     expect_title("Dashboard")
 
 

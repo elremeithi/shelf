@@ -138,6 +138,9 @@ final class Drawer extends FrameLayout {
         title("This phone");
         row(R.drawable.ic_sync, "Sync folders", null, () -> a.startActivity(new Intent(a, Prefs.configured(a) ? MainActivity.class : LoginActivity.class)));
         row(R.drawable.ic_clip, "Clipboard sync", null, () -> a.startActivity(new Intent(a, ClipActivity.class)));
+        row(R.drawable.ic_code, "One-time codes", null, () -> a.startActivity(new Intent(a, CodesActivity.class)));
+        row(R.drawable.ic_awake, "Keep apps awake", null, () -> a.startActivity(new Intent(a, AwakeActivity.class)));
+        row(R.drawable.ic_apps, "Phone apps", null, () -> a.startActivity(new Intent(a, AppsActivity.class)));
         row(R.drawable.ic_place, "Timeline recording", null, () -> a.startActivity(new Intent(a, TimelineActivity.class)));
         row(R.drawable.ic_cast, "Play on a TV", null, () -> a.tv.pick());
         row(R.drawable.ic_key, "Unlock the server", null, () -> a.startActivity(new Intent(a, UnlockActivity.class)));

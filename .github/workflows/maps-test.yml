@@ -1,6 +1,7 @@
 # What the app does with the real Shizuku: fetches a drive from the real Vela Maps, the way the app does it,
 # and records one closely while Vela Maps leads the way. Then: "Are you at The Bean?" and its answers,
-# vacation mode, and power saving; and the privacy check (android/e2e/maps.py). Vela changes often, so this also runs once a month; it publishes nothing.
+# vacation mode, and power saving; the privacy check; and one-time codes, keeping apps awake and
+# putting a phone's apps on another one (android/e2e/maps.py). Vela changes often, so this also runs once a month; it publishes nothing.
 name: maps test
 on:
   workflow_dispatch:
@@ -8,7 +9,7 @@ on:
     - cron: "41 5 9 * *"
   push:
     branches: ["claude/**"]
-    paths: ["android/e2e/maps.py", ".github/workflows/maps-test.yml", "android/app/src/main/AndroidManifest.xml", "android/app/src/main/java/app/shelf/sync/VelaTrips.java", "android/app/src/main/java/app/shelf/sync/ClipWatch.java", "android/app/src/main/java/app/shelf/sync/MapApps.java", "android/app/src/main/java/app/shelf/sync/TimelineService.java", "android/app/src/main/java/app/shelf/sync/PlaceAsk.java", "android/app/src/main/java/app/shelf/sync/PlaceActivity.java", "android/app/src/main/java/app/shelf/sync/Away.java", "android/app/src/main/java/app/shelf/sync/AwayActivity.java", "android/app/src/main/java/app/shelf/sync/CodeListener.java", "android/app/src/main/java/app/shelf/sync/Power.java", "android/app/src/main/java/app/shelf/sync/PrivacyAudit.java", "android/app/src/main/java/app/shelf/sync/PrivacyActivity.java"]
+    paths: ["android/e2e/maps.py", ".github/workflows/maps-test.yml", "android/app/src/main/AndroidManifest.xml", "android/app/src/main/java/app/shelf/sync/VelaTrips.java", "android/app/src/main/java/app/shelf/sync/ClipWatch.java", "android/app/src/main/java/app/shelf/sync/MapApps.java", "android/app/src/main/java/app/shelf/sync/TimelineService.java", "android/app/src/main/java/app/shelf/sync/PlaceAsk.java", "android/app/src/main/java/app/shelf/sync/PlaceActivity.java", "android/app/src/main/java/app/shelf/sync/Away.java", "android/app/src/main/java/app/shelf/sync/AwayActivity.java", "android/app/src/main/java/app/shelf/sync/CodeListener.java", "android/app/src/main/java/app/shelf/sync/Power.java", "android/app/src/main/java/app/shelf/sync/PrivacyAudit.java", "android/app/src/main/java/app/shelf/sync/PrivacyActivity.java", "android/app/src/main/java/app/shelf/sync/Codes*.java", "android/app/src/main/java/app/shelf/sync/CodeSender.java", "android/app/src/main/java/app/shelf/sync/Awake*.java", "android/app/src/main/java/app/shelf/sync/*Apps*.java"]
 permissions:
   contents: read
 concurrency:
@@ -18,7 +19,7 @@ jobs:
   phone:
     strategy:
       fail-fast: false
-      matrix: { part: [drives, places, privacy] }
+      matrix: { part: [drives, places, privacy, tools] }
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -47,7 +48,15 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends imagemagick >/dev/null
           mkdir -p "$RUNNER_TEMP/cfg" "$RUNNER_TEMP/files"
-          docker run -d --name hub -p 8080:8080 -e HUB_PASSWORD="$HUB_PASSWORD" -e TZ=UTC -v "$RUNNER_TEMP/cfg:/config" -v "$RUNNER_TEMP/files:/data/shelf" "ghcr.io/${GITHUB_REPOSITORY_OWNER}/s71-hub:latest"
+          # RaidPilot as it's published; with its own part from the branch with the same name as this one, if there is one
+          own=() repo="https://github.com/${GITHUB_REPOSITORY_OWNER}/s71-hub"
+          if [ "$GITHUB_REF_NAME" != main ] && git ls-remote --exit-code --heads "$repo" "refs/heads/$GITHUB_REF_NAME" >/dev/null; then
+            git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "$repo" "$RUNNER_TEMP/s71-hub"
+            (cd "$RUNNER_TEMP/s71-hub/hub" && CGO_ENABLED=0 GOTOOLCHAIN=auto go build -o "$RUNNER_TEMP/hub-own" .)
+            own=(-v "$RUNNER_TEMP/hub-own:/usr/local/bin/hub:ro")
+          fi
+          docker run -d --name hub -p 8080:8080 -e HUB_PASSWORD="$HUB_PASSWORD" -e TZ=UTC -v "$RUNNER_TEMP/cfg:/config" -v "$RUNNER_TEMP/files:/data/shelf" "${own[@]}" "ghcr.io/${GITHUB_REPOSITORY_OWNER}/s71-hub:latest"
+          if [ "${{ matrix.part }}" = tools ]; then android/e2e/splitapp.sh "$RUNNER_TEMP/apks/parts"; fi
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sm="$ANDROID_HOME/cmdline-tools/latest/bin"

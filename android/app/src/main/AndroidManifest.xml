@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Phone apps backs up every app you installed, Keep apps awake lists them, and One-time codes
+         names the one a code came from: all three need to see which apps are there. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Clipboard sync with RaidPilot: a lasting connection so copies and codes arrive at once. -->
@@ -184,6 +187,9 @@
             android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".Away$Keep" android:exported="false" />
         <activity android:name=".PrivacyActivity" android:label="Privacy check" android:parentActivityName=".BrowseActivity" />
+        <activity android:name=".CodesActivity" android:label="One-time codes" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AppsActivity" android:label="Phone apps" android:parentActivityName=".BrowseActivity" />
+        <activity android:name=".AwakeActivity" android:label="Keep apps awake" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
         <service
             android:name=".TimelineService"
             android:exported="false"

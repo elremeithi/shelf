@@ -78,7 +78,7 @@ public class ClipService extends Service {
     }
 
     private final BroadcastReceiver unlocked = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { int old = Power.FIGURES_OLD[Power.level(c)]; if (old > 0) Widgets.refreshIfOld(c, old, false); }
+        @Override public void onReceive(Context c, Intent i) { int old = Power.FIGURES_OLD[Power.level(c)]; if (old > 0) Widgets.refreshIfOld(c, old, false); Codes.check(c); }
     };
 
     @Override
@@ -96,10 +96,8 @@ public class ClipService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        // Makes sure the code listener is connected (Android sometimes drops it after an update).
-        try {
-            android.service.notification.NotificationListenerService.requestRebind(new android.content.ComponentName(this, CodeListener.class));
-        } catch (Exception ignored) { /* not allowed yet */ }
+        Codes.check(this); // Android sometimes drops the code listener after an update
+        Keeper.plan(this);
         if (worker == null || !worker.isAlive()) {
             worker = new Thread(this::run, "clip-stream");
             worker.start();

@@ -50,6 +50,8 @@ final class ClipClient {
     static boolean receive(Context c) { return sp(c).getBoolean("receive", true); }
     /** Send codes found in this phone's notifications. */
     static boolean sendCodes(Context c) { return sp(c).getBoolean("sendCodes", true); }
+    /** Put those codes on this phone's own clipboard as well. */
+    static boolean copyCodesHere(Context c) { return sp(c).getBoolean("copyCodesHere", true); }
     static boolean notifyAll(Context c) { return sp(c).getBoolean("notifyAll", false); }
     static boolean autoCopyCodes(Context c) { return sp(c).getBoolean("autoCopyCodes", false); }
 
@@ -135,6 +137,15 @@ final class ClipClient {
         }
     }
 
+    /** A message with a code, and the code the phone found in it. */
+    JSONObject sendCode(String text, String code) throws IOException {
+        try {
+            return call("POST", "/api/clip", new JSONObject().put("text", text).put("source", "notification").put("kind", "otp").put("code", code).toString().getBytes(StandardCharsets.UTF_8), "application/json");
+        } catch (org.json.JSONException e) {
+            throw new IOException(e);
+        }
+    }
+
     JSONObject sendImage(byte[] data, String source) throws IOException {
         return call("POST", "/api/clip/image?source=" + URLEncoder.encode(source, "UTF-8"), data, "application/octet-stream");
     }
@@ -189,6 +200,83 @@ final class ClipClient {
 
     /** Vacation mode, switched on this phone (Away). */
     void away(JSONObject a) throws IOException { call("POST", "/api/timeline/away", a.toString().getBytes(StandardCharsets.UTF_8), "application/json"); }
+
+    // ---------- the apps of your phones (PhoneApps) ----------
+
+    /** The apps in the backup, and the phones they're from. */
+    JSONObject phoneApps() throws IOException { return newer(() -> call("GET", "/api/phoneapps", null, null)); }
+
+    /** What's on this phone; the answer says which of it the hub doesn't have. */
+    JSONObject phoneAppsReport(JSONObject r) throws IOException { return newer(() -> call("POST", "/api/phoneapps/phones", r.toString().getBytes(StandardCharsets.UTF_8), "application/json")); }
+
+    JSONObject phoneAppsBegin(JSONObject a) throws IOException { return call("POST", "/api/phoneapps/uploads", a.toString().getBytes(StandardCharsets.UTF_8), "application/json"); }
+
+    void phoneAppsDone(String id) throws IOException { call("POST", "/api/phoneapps/uploads/" + id + "/done", new byte[0], "application/json"); }
+
+    /** Sends a piece of a file, and returns how much of it the hub has now: the next one starts there. */
+    long phoneAppsPiece(String id, String part, long at, byte[] data, int len) throws IOException {
+        HttpURLConnection con = open(hub + "/api/phoneapps/uploads/" + id + "?part=" + URLEncoder.encode(part, "UTF-8") + "&at=" + at, "PUT", token);
+        try {
+            con.setDoOutput(true);
+            con.setRequestProperty("Content-Type", "application/octet-stream");
+            con.setFixedLengthStreamingMode(len);
+            try (OutputStream o = con.getOutputStream()) { o.write(data, 0, len); }
+            int st = con.getResponseCode();
+            if (st == 401) throw new SignedOut();
+            JSONObject out = json(con, st);
+            if ((st == 200 || st == 409) && out.has("at")) return out.optLong("at");
+            throw new Refused(st, out.optString("error", "The hub answered HTTP " + st));
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    /** Fetches one file of an app; returns its SHA-256. */
+    String phoneAppsFetch(String id, int part, java.io.File to, long size, PhoneApps.Sent sent) throws IOException {
+        HttpURLConnection con = open(hub + "/api/phoneapps/apps/" + id + "/parts/" + part, "GET", token);
+        try {
+            int st = con.getResponseCode();
+            if (st == 401) throw new SignedOut();
+            if (st != 200) throw new Refused(st, json(con, st).optString("error", "The hub answered HTTP " + st));
+            java.security.MessageDigest h = PhoneApps.sha256();
+            long n = 0;
+            try (InputStream in = con.getInputStream(); OutputStream o = new java.io.FileOutputStream(to)) {
+                byte[] buf = new byte[256 << 10];
+                for (int k; (k = in.read(buf)) > 0; ) {
+                    if ((n += k) > size) throw new IOException("more arrived than was sent");
+                    o.write(buf, 0, k);
+                    h.update(buf, 0, k);
+                    sent.at(n);
+                }
+            }
+            return PhoneApps.hex(h.digest());
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    byte[] phoneAppsIcon(String pkg) throws IOException {
+        HttpURLConnection con = open(hub + "/api/phoneapps/icons/" + URLEncoder.encode(pkg, "UTF-8"), "GET", token);
+        try {
+            if (con.getResponseCode() != 200) throw new IOException("no picture");
+            return readAll(con.getInputStream(), 1 << 20);
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    private interface Ask { JSONObject go() throws IOException; }
+
+    /** For calls that a hub from before this app's version doesn't have. */
+    private static JSONObject newer(Ask a) throws IOException {
+        try {
+            return a.go();
+        } catch (Refused e) {
+            String m = String.valueOf(e.getMessage());
+            if (e.status == 404 && !m.contains("switched off") || m.contains("an app can't do this")) throw new Refused(e.status, "RaidPilot on the server needs an update for this");
+            throw e;
+        }
+    }
 
     // ---------- sharing into the hub's apps ----------
 
@@ -347,7 +435,7 @@ final class ClipClient {
         try {
             InputStream in = st >= 400 ? con.getErrorStream() : con.getInputStream();
             if (in == null) return new JSONObject();
-            return new JSONObject(new String(readAll(in, 1 << 20), StandardCharsets.UTF_8));
+            return new JSONObject(new String(readAll(in, 16 << 20), StandardCharsets.UTF_8));
         } catch (Exception e) {
             return new JSONObject();
         }

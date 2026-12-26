@@ -2,7 +2,7 @@
 """Names of places from map apps, on a real Android with the real Vela Maps and the real Shizuku;
 and the other things the app does with Shizuku.
 
-  maps.py <this version> <Vela Maps> <Shizuku> <folder for the pictures> <drives, places or privacy>
+  maps.py <this version> <Vela Maps> <Shizuku> <folder for the pictures> <drives, places, privacy or tools>
 
 Vela Maps changes often, and the way its drives are fetched (VelaTrips.java) rests on commands it
 has for its own developers. This drives a short way in it and looks whether the hub gets the name
@@ -459,11 +459,153 @@ def privacy_check():
     assert there("(?s).*What it can get.*") or there("(?s).*kinds of data that Google can get.*"), [x.text for x in screen()][:30]
 
 
+def allow_shizuku():
+    """Shizuku's own question, the first time"""
+    if there("Allow all the time"):
+        tap(wait("Allow all the time"), 3)
+
+
+def codes():
+    """One-time codes: one tap allows it all, and Android's own notification brings one"""
+    menu("One-time codes")
+    tap(scroll_to("Allow with Shizuku"), 3)
+    allow_shizuku()
+    wait("Everything it needs is allowed")
+    shot("codes-allowed")
+    print(sh(f"cmd appops get {APP} RECEIVE_SENSITIVE_NOTIFICATIONS", check=False))
+    tap(wait("Check that it works"), 1)
+    print(wait("(?s)It works: .*", t=30).text)
+    shot("codes-work")
+
+
+def code_arrives(what, code, how):
+    """Brings a code and looks for it in the app's list, and among what the hub sent on"""
+    how()
+    for _ in range(15):
+        time.sleep(1)
+        got = [i.get("code") for i in hub("GET", "/api/clip", cookie=phone.web)[0]["items"]]
+        if code in got:
+            break
+    else:
+        raise RuntimeError(f"{what}: {code} isn't in {got}")
+    mine = sh(f"cat /data/data/{APP}/shared_prefs/codes.xml")
+    assert code in mine, (what, mine)
+
+
+def codes_come():
+    """A text message, a chat, a mail in Arabic and a hard one: each code goes to the clipboard and the hub"""
+    code_arrives("text message", "719335", lambda: adb("emu", "sms", "send", "5551234", "719335 is your Example verification code. Do not share it."))
+    code_arrives("notification", "4417", lambda: sh("cmd notification post -t 'Example Bank' b1 'Your OTP is 4417 for AED 1,250.00 at SHOP 88213 on 12/12. Call 600 123 456 if this was not you'"))
+    code_arrives("conversation", "88-20-15".replace("-", ""), lambda: sh("cmd notification post -S messaging --conversation 'Mail' --message 'Example:Hello there' --message 'Example:Use 882015 to finish signing in' b2 'x'"))
+    code_arrives("Arabic", "602913", lambda: sh("cmd notification post -t 'بريد' b3 'رمز التحقق الخاص بك هو 602913 وهو صالح لمدة 10 دقائق'"))
+    was = len(hub("GET", "/api/clip", cookie=phone.web)[0]["items"])
+    sh("cmd notification post -t 'Shop' b4 'Your order 5521873 for AED 250 arrives on 24 December between 1400 and 1800'")
+    time.sleep(5)
+    assert len(hub("GET", "/api/clip", cookie=phone.web)[0]["items"]) == was, "an order number was taken for a code"
+    # it's on the clipboard: another app can paste it
+    sh("am start -W -a android.settings.APP_SEARCH_SETTINGS", timeout=60)
+    time.sleep(4)
+    if not any(n.cls == "EditText" for n in screen()):
+        tap(wait("Search.*"), 3)
+    key("KEYCODE_PASTE", 3)
+    shot("pasted")
+    assert any("602913" in n.text for n in screen()), [n.text for n in screen()][:20]
+    key("KEYCODE_HOME")
+
+
+def codes_mend():
+    """Android stops passing notifications on, and the app puts it back"""
+    sh(f"cmd notification disallow_listener {APP}/{APP}.CodeListener")
+    sh(f"cmd appops set {APP} RECEIVE_SENSITIVE_NOTIFICATIONS default")
+    time.sleep(2)
+    menu("One-time codes")
+    for _ in range(20):
+        time.sleep(1)
+        if "CodeListener" in sh("settings get secure enabled_notification_listeners"):
+            break
+    else:
+        raise RuntimeError("the listener wasn't put back")
+    time.sleep(3)
+    code_arrives("after it was mended", "330918", lambda: sh("cmd notification post -t 'Example' b5 'Login code: 330918'"))
+
+
+def tools_apps():
+    """Two apps to try the rest with: Vela Maps, and one in several parts"""
+    adb("install", VELA, timeout=240)
+    parts = SHIZUKU.rsplit("/", 1)[0] + "/parts"
+    adb("install-multiple", f"{parts}/base.apk", f"{parts}/split_config.xxhdpi.apk")
+
+
+def awake():
+    """An app that the phone puts to sleep is kept awake, also after the phone changes it"""
+    sh("cmd appops set app.vela RUN_ANY_IN_BACKGROUND ignore; am set-standby-bucket app.vela rare")
+    state = lambda: (sh("dumpsys deviceidle whitelist"), sh("cmd appops get app.vela RUN_ANY_IN_BACKGROUND"), sh("am get-standby-bucket app.vela").strip())
+    menu("Keep apps awake")
+    write(next(n for n in screen() if n.cls == "EditText"), "vela")
+    key("KEYCODE_ESCAPE", 1)
+    tap(wait("Vela.*, not kept awake"), 6)
+    wait("Vela.*, kept awake")
+    shot("awake")
+    white, ops, bucket = state()
+    print(ops.strip(), "| bucket", bucket)
+    assert "app.vela" in white and "ignore" not in ops and int(bucket) <= 20, (ops, bucket)
+    sh("dumpsys deviceidle whitelist -app.vela; cmd appops set app.vela RUN_ANY_IN_BACKGROUND ignore")
+    key("KEYCODE_HOME")
+    menu("Keep apps awake")
+    time.sleep(6)
+    white, ops, bucket = state()
+    assert "app.vela" in white and "ignore" not in ops, ops
+    wait("(?s).*Put back.*Vela.*")
+    shot("awake-again")
+
+
+def apps_out():
+    """This phone's apps go to RaidPilot"""
+    menu("Phone apps")
+    wait("Back up \\d+ apps? .*", t=60)
+    shot("apps")
+    tap(wait("Back up \\d+ apps? .*"), 3)
+    end = time.time() + 240
+    while time.time() < end:
+        a = hub("GET", "/api/phoneapps", cookie=phone.web)[0]
+        if {"app.vela", "com.example.parts"} <= {x["pkg"] for x in a["apps"]} and there("All ticked apps are backed up"):
+            break
+        time.sleep(3)
+    else:
+        raise RuntimeError(f"they aren't there: {a}")
+    shot("apps-backed-up")
+    parts = next(x for x in a["apps"] if x["pkg"] == "com.example.parts")
+    assert [p["name"] for p in parts["parts"]] == ["base.apk", "split_config.xxhdpi.apk"] and parts["label"] == "App in parts" and parts["version"] == "1.7", parts
+    assert a["phones"][0]["apps"] and len(a["phones"]) == 1, a["phones"]
+    print(a["phones"][0]["name"], len(a["apps"]), "apps,", a["size"], "bytes")
+
+
+def apps_in():
+    """... and are installed from there on a phone without them, in one go"""
+    was = sh("dumpsys package com.example.parts | grep -m1 -E 'splits='").strip()
+    for p in ("app.vela", "com.example.parts"):
+        sh("pm uninstall " + p)
+    menu("Phone apps")
+    tap(wait("Install", cls="Button"), 3)
+    shot("apps-to-install")
+    tap(wait("Install 2 apps .*", t=60), 3)
+    end = time.time() + 240
+    while time.time() < end and not all("package:" in sh("pm path " + p, check=False) for p in ("app.vela", "com.example.parts")):
+        time.sleep(3)
+    wait("2 apps installed", t=60)
+    shot("apps-installed")
+    now = sh("dumpsys package com.example.parts | grep -m1 -E 'splits='").strip()
+    print(was, "->", now)
+    assert now == was and "xxhdpi" in now, (was, now)
+    assert not sh(f"ls /data/data/{APP}/cache/apps", check=False).strip(), "files were left behind"
+
+
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
 PARTS = {  # two phones side by side: each takes a while
     "drives": (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed),
     "privacy": (installed, signed_in, shizuku_runs, privacy_check),
+    "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, awake, apps_out, apps_in),
     "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, which_place, vacation),
 }
 for f in PARTS[PART]:

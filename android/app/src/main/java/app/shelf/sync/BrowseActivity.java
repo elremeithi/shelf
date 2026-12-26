@@ -522,7 +522,11 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         else back();
     }
 
-    /** Back inside the page first, then to the section before, then Dashboard, then out of the app. */
+    /** When back was pressed last on the first screen, and what it said. */
+    private long backAt;
+    private Toast leaving;
+
+    /** Back inside the page first, then to the section before, then Dashboard; there, twice leaves the app. */
     private void back() {
         HubWeb w = webs.get(cur);
         if (w != null && w.error.isEmpty() && w.canGoBack() && w.index() > Math.max(0, w.entry)) { w.goBack(); return; }
@@ -532,7 +536,15 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
             if (known(k)) { open(k, false); return; }
         }
         if (!where().equals(home()) && known(home())) open(home(), false);
-        else moveTaskToBack(true); // stays as it is for next time
+        else if (android.os.SystemClock.elapsedRealtime() - backAt < 2500 && backAt > 0) {
+            backAt = 0;
+            if (leaving != null) leaving.cancel();
+            moveTaskToBack(true); // stays as it is for next time
+        } else {
+            backAt = android.os.SystemClock.elapsedRealtime();
+            leaving = Toast.makeText(this, "Press back again to exit", Toast.LENGTH_SHORT);
+            leaving.show();
+        }
     }
 
     // ---------- what the web views report ----------

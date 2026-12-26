@@ -33,6 +33,6 @@ public class SmsCodes extends BroadcastReceiver {
             String from = m.getOriginatingAddress() == null ? "" : m.getOriginatingAddress();
             bySender.computeIfAbsent(from, k -> new StringBuilder()).append(m.getMessageBody());
         }
-        for (StringBuilder body : bySender.values()) CodeSender.offer(c, body.toString(), "sms");
+        for (Map.Entry<String, StringBuilder> m : bySender.entrySet()) CodeSender.sms(c, m.getValue().toString(), m.getKey());
     }
 }

@@ -11,6 +11,7 @@
     <color name="line">#3D3D3D</color>
     <color name="ok">#6CCB5F</color>
     <color name="danger">#FF99A4</color>
+    <color name="warn">#FFC83D</color>
 
     <!-- Icons and widgets on the home screen: Unraid's gradient, and Plex's gold on charcoal. -->
     <color name="red">#E22828</color>
