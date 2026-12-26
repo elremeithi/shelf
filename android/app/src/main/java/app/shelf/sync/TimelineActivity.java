@@ -187,7 +187,7 @@ public class TimelineActivity extends Activity {
         LinearLayout row = Ui.row(this);
         LinearLayout txt = Ui.column(this);
         txt.addView(Ui.text(this, "Record my location", 16, R.color.text, false));
-        txt.addView(Ui.text(this, Power.level(this) != Power.OFF ? Power.NAMES[Power.level(this)] + " is on, so less often than usual. Switch it off at the top of Dashboard." : "About once a minute while you move, every few minutes while you're still, and closely while a map app leads the way. Uses GPS and Android's own network location, not Google's.", 13, R.color.dim, false));
+        txt.addView(Ui.text(this, Power.level(this) != Power.OFF ? Power.NAMES[Power.level(this)] + " is on, so less often than usual. Switch it off at the top of Dashboard." : "All the time, also when the app is closed. Uses GPS and Android's own network location, not Google's.", 13, R.color.dim, false));
         row.addView(txt, Ui.weight(this, 0));
         Switch sw = new Switch(this);
         sw.setChecked(TimelineService.on(this));
@@ -202,6 +202,8 @@ public class TimelineActivity extends Activity {
         txt.setOnClickListener(v -> sw.toggle()); // a tap on its words turns it too
         row.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
         Ui.add(page, row, 12);
+
+        closely();
 
         boolean on = TimelineService.on(this);
         boolean fg = TimelineService.allowed(this), bg = TimelineService.background(this), bat = batteryFree();
@@ -251,6 +253,23 @@ public class TimelineActivity extends Activity {
                     .setNegativeButton("Cancel", null).show());
             Ui.add(page, del, 16);
         }
+    }
+
+    // ---------- how closely ----------
+
+    private void closely() {
+        int now = Detail.level(this);
+        Ui.add(page, Ui.text(this, "How closely", 16, R.color.text, false), 6);
+        LinearLayout row = Ui.row(this);
+        for (int i = Detail.LOW; i <= Detail.HIGH; i++) {
+            int level = i;
+            Button b = Ui.button(this, Detail.NAMES[i], i == now);
+            b.setContentDescription(Detail.NAMES[i] + (i == now ? ", chosen" : ""));
+            b.setOnClickListener(v -> { Detail.set(this, level); draw(); });
+            row.addView(b, Ui.weight(this, i == Detail.LOW ? 0 : 8));
+        }
+        Ui.add(page, row, 6);
+        Ui.add(page, Ui.text(this, Detail.says(now), 13, R.color.dim, false), 6);
     }
 
     // ---------- vacation mode ----------

@@ -419,6 +419,34 @@ def saves_power():
     assert after and min(after.values()) <= 300, after
 
 
+def closely():
+    """How closely it records: High follows a drive by itself, and Low asks for less"""
+    arrive(43.6000, 7.1000)
+    menu("Timeline recording")
+    assert there("Medium, chosen"), "Medium isn't what it is until you choose"
+    tap(scroll_to("High"), 4)
+    assert there("High, chosen")
+    shot("high")
+    assert asks().get("gps") == 5
+    key("KEYCODE_HOME")
+    start = int(sh("date +%s%3N"))
+    for i in range(60):  # 15 metres a second, one position a second, and no map app
+        adb("emu", "geo", "fix", f"{7.1000 + i * .000186:.6f}", "43.600000", "20", "8", "30")
+        time.sleep(1)
+    kept = [json.loads(l) for l in sh(f"cat /data/data/{APP}/files/timeline-queue.jsonl", check=False).splitlines()]
+    mine = [p for p in kept if p["t"] >= start and p["lon"] > 7.1001 and abs(p["lat"] - 43.6) < .001]
+    print("kept on the way:", json.dumps(mine)[:1500])
+    took = (int(sh("date +%s%3N")) - start) / 1000
+    assert took / 25 <= len(mine) <= took / 5, f"{len(mine)} points in {took:.0f} s"
+    menu("Timeline recording")
+    tap(scroll_to("Low"), 4)
+    low = asks()
+    assert low and min(low.values()) >= 180, low
+    tap(scroll_to("Medium"), 4)
+    usual = asks()
+    assert usual.get("gps") == 60, usual
+
+
 def privacy_check():
     """The app looks at what Google's apps may do here, and RaidPilot explains it"""
     menu("Privacy check")
@@ -763,7 +791,7 @@ PARTS = {  # two phones side by side: each takes a while
     "privacy": (installed, signed_in, shizuku_runs, privacy_check),
     "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, awake, apps_out, apps_in),
     "navigate": (installed, signed_in, list_comes, list_without_connection, list_from_the_page, list_from_a_map_app, notes),
-    "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, which_place, vacation),
+    "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, closely, which_place, vacation),
 }
 for f in PARTS[PART]:
     step(f)

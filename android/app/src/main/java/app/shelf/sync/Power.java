@@ -52,7 +52,7 @@ final class Power {
     /** What a level changes, in a few lines. */
     static String says(Context c, int level) {
         if (level == OFF) return "Everything runs as usual.";
-        if (level == SAVING) return "• Timeline: a position every 2 minutes on the way, sent once an hour\n"
+        if (level == SAVING) return "• Timeline: a position every " + new Detail.Plan(Detail.level(c), level).movingMs / 60_000 + " minutes on the way, sent once an hour\n"
                 + "• Folder sync: at most once an hour\n"
                 + "• Widgets: new figures every 2 hours\n"
                 + "• Half as many signals to keep the connection to RaidPilot open";

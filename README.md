@@ -76,7 +76,7 @@ The battery beside the panic button, at the top of **Dashboard**, has three leve
 
 | | Off | Saving | Super saving |
 | --- | --- | --- | --- |
-| Timeline, on the way | about every minute, with GPS | every 2 minutes, with GPS | every 3 minutes from Wi-Fi and cell towers. A phone without network location: GPS every 10 minutes |
+| Timeline, on the way | as you chose there: about every minute, unless changed | every 2 minutes, with GPS (every 3 on **Low**) | every 3 minutes from Wi-Fi and cell towers. A phone without network location: GPS every 10 minutes |
 | Timeline, sending | every 15 minutes | once an hour | every 3 hours |
 | "Are you at…?" | asks | asks | doesn't ask; the hub picks a name |
 | Folder sync | as you set it | at most once an hour | at most every 6 hours |
@@ -101,6 +101,13 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 - **Codes go to the PC by themselves:** a text message or app alert that carries a one-time code is sent to the PC the moment it arrives, with no tap on the phone, and pops up there. Text messages are read as they arrive (permission: text messages), which also works on Android 15 and later, where Android hides codes in notifications from other apps. App alerts are read with notification access. Only messages with a code leave the phone, checked the same way as on the hub (same keywords and rules), and none are stored. If the hub can't be reached, the code is retried for about a minute. On Android 13 and later, for an app not installed from the Play Store, first allow restricted settings in the app's App info.
 - **To the PC:** Android lets apps read the clipboard only while they're open, so send with the **Send clipboard** tile in Quick Settings, Share → **Send to my PC** (text or a screenshot), or **Send my clipboard** in the app.
 - A quiet notification shows while the live connection runs. Allow the app to run in the background (the app offers it) so nothing arrives late.
+
+**How closely the Timeline is recorded** (menu → **Timeline recording** → **How closely**, from version 2.8):
+
+- **Low:** a point every 3 minutes on the way. The least battery, but short stops can be missed.
+- **Medium**, unless you change it: about every minute.
+- **High:** every 10 seconds and at each turn, so the line follows the streets. It notices sooner when you set off, with a sensor of the phone that feels it. GPS stays on the whole way, which uses clearly more battery.
+- Power saving comes on top: while it's on, High records as Medium does then.
 
 **Drives with a map app** (menu → **Timeline recording**):
 
