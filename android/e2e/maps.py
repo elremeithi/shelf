@@ -699,6 +699,8 @@ def alarm():
         assert "LOCKED" in sh("dumpsys user | grep -m1 State:", check=False), "it was unlocked"
         time.sleep(4)
         shot("alarm-locked")
+        if there("System UI isn't responding"):  # the emulator, busy starting
+            tap(wait("Wait"), 5)
         tap(wait("(?i)stop alarm"), 3)  # Android writes its buttons in capitals
         assert not rings(), "it goes on"
     finally:
