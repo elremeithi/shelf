@@ -127,7 +127,7 @@ public class AlertsTest {
         ArrayList<Uri> l = new ArrayList<>();
         for (String n : new String[]{"a.pdf", "b.pdf", "c.pdf"}) {
             Uri u = Uri.parse("content://papers/" + n);
-            Shadows.shadowOf(c.getContentResolver()).registerInputStream(u, new ByteArrayInputStream(n.getBytes()));
+            Shadows.shadowOf(c.getContentResolver()).registerInputStreamSupplier(u, () -> new ByteArrayInputStream(n.getBytes())); // a phone gives a new one each time
             l.add(u);
         }
         hub.says.put("/api/documents?name=b.pdf", "{\"ok\":true,\"had\":true}");
