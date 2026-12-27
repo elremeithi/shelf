@@ -986,7 +986,9 @@ def scans():
     assert not there("Take a photo"), "no camera opened"
     tap(wait("Shutter|Take photo|Shutter button", ours=False), 6)
     tap(wait("Done|OK|Confirm", ours=False), 8)
-    wait(re.escape("Is this the paper?"), t=60)
+    # The camera's made-up room has no paper: the scanner takes what looks most like one. Without its engine it
+    # asks for the corners, and it says it's getting ready while the engine is fetched the first time.
+    wait("Finish|Use this|" + re.escape("Is this the paper?"), t=120)
     shot("scanned")
     key("KEYCODE_BACK", 2)
 

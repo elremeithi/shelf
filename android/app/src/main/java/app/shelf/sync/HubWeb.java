@@ -231,7 +231,7 @@ final class HubWeb extends WebView {
         // Camera and microphone: only for this section's own pages (not a site shown in a frame), and after asking.
         @Override
         public void onPermissionRequest(PermissionRequest r) {
-            if (mine(r.getOrigin().toString())) a.asks.media(r); else r.deny();
+            if (mine(r.getOrigin().toString())) a.asks.media(r, key); else r.deny();
         }
         @Override public void onPermissionRequestCanceled(PermissionRequest r) { a.asks.cancel(r); }
 

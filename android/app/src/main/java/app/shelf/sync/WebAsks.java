@@ -9,13 +9,16 @@ import android.webkit.PermissionRequest;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** A hub page wants the camera, the microphone or the location: the app asks you, then Android does. */
 final class WebAsks {
     static final int REQ = 31;
 
     private final Activity a;
+    private final Set<String> allowed = new HashSet<>();
     private AlertDialog dialog;
     private PermissionRequest media;
     private String[] perms;
@@ -24,7 +27,8 @@ final class WebAsks {
 
     WebAsks(Activity a) { this.a = a; }
 
-    void media(PermissionRequest r) {
+    /** at: the section it's for. Once you allowed the camera or microphone there, it's not asked again until the app closes. */
+    void media(PermissionRequest r, String at) {
         List<String> what = new ArrayList<>(), need = new ArrayList<>(), res = new ArrayList<>();
         for (String x : r.getResources()) {
             boolean cam = x.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE);
@@ -34,8 +38,10 @@ final class WebAsks {
             need.add(cam ? Manifest.permission.CAMERA : Manifest.permission.RECORD_AUDIO);
         }
         if (res.isEmpty() || yes != null) { r.deny(); return; }
+        String had = at + " " + what;
+        if (allowed.contains(had) && need.stream().allMatch(p -> a.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED)) { r.grant(res.toArray(new String[0])); return; }
         media = r;
-        ask("use the " + String.join(" and the ", what), need.toArray(new String[0]), false, () -> r.grant(res.toArray(new String[0])), r::deny);
+        ask("use the " + String.join(" and the ", what), need.toArray(new String[0]), false, () -> { allowed.add(had); r.grant(res.toArray(new String[0])); }, r::deny);
     }
 
     void location(String origin, GeolocationPermissions.Callback cb) {
@@ -58,7 +64,7 @@ final class WebAsks {
         yes = ok;
         no = refuse;
         dialog = new AlertDialog.Builder(a).setTitle("Let this page " + what + "?")
-                .setMessage("A page of your hub asks for it. It's allowed until you leave the page.")
+                .setMessage("A page of your hub asks for it. It's allowed until you close the app.")
                 .setPositiveButton("Allow", (d, w) -> { if (granted()) done(true); else a.requestPermissions(perms, REQ); })
                 .setNegativeButton("Don't allow", (d, w) -> done(false))
                 .setOnCancelListener(d -> done(false)).show();
