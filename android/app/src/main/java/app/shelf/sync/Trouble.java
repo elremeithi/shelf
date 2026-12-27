@@ -341,7 +341,7 @@ final class Trouble {
 
         private static final Pattern
                 URL = Pattern.compile("\\b(https?|wss?|content|geo|tel|sms|smsto|mailto|otpauth)(:(?://)?)([^\\s\"'<>\\])}]*)", Pattern.CASE_INSENSITIVE),
-                MAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}"),
+                MAIL = Pattern.compile("[A-Za-z0-9._%+-]+@(?!\\d+\\.\\d+-)[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}"), // not a part of Android: sensors@2.1-service.multihal
                 NET = Pattern.compile("(?i)(\\bE?SSID\\s*[:=]\\s*|\\bssid\\s+|\\bnetworkId=|\\bWifiConfiguration\\{)(\"[^\"]*\"|[^\\s,;}\"]+)"),
                 NETKEY = Pattern.compile("\"([^\"]{1,32})\"((?:-|\\s?)(?:WPA|SAE|OWE|NONE|WEP|EAP|PSK)[\\w-]*)"),
                 MAC = Pattern.compile("(?i)\\b[0-9a-fx]{2}(?::[0-9a-fx]{2}){5}\\b"),

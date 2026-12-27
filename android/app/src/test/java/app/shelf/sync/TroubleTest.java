@@ -88,6 +88,7 @@ public class TroubleTest {
         String[][] hidden = {
                 {"to Sam.B+x@mail.example.com now", "to <mail-1> now"},
                 {"again sam.b+x@mail.example.com", "again <mail-1>"},
+                {"E android.hardware.sensors@2.1-service.multihal: no", "E android.hardware.sensors@2.1-service.multihal: no"},
                 {"GET https://api.example.org/v1/u/77?token=abc123 200", "GET https://api.example.org/… 200"},
                 {"open https://user:pw@example.org/", "open https://example.org/"},
                 {"host PILOT.example.net:443", "host <raidpilot-1>:443"},
