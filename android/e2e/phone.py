@@ -717,6 +717,15 @@ def ready():
     print("Android", sh("getprop ro.build.version.release").strip(), "WebView", re.sub(r"\s+", " ", sh("dumpsys webviewupdate | grep 'Current WebView'", check=False)))
 
 
+def unlock_screen():
+    """Past the lock screen, with the PIN."""
+    sh("wm dismiss-keyguard", check=False)
+    time.sleep(2)
+    if "mShowingLockscreen=true" in sh("dumpsys window policy; dumpsys window | grep -i lockscreen", check=False) or "isKeyguardShowing=true" in sh("dumpsys window", check=False):
+        sh(f"input text {PIN}; input keyevent 66")
+        time.sleep(2)
+
+
 def finish():
     bad = [r for r in results if r[1]]
     print(f"\n{len(results) - len(bad)} of {len(results)} steps passed")

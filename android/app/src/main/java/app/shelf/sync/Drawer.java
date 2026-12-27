@@ -166,6 +166,7 @@ final class Drawer extends FrameLayout {
         }
 
         title("This phone");
+        row(R.drawable.ic_alarm, "Alarms", null, () -> Go.run(a, "do:alarms"));
         row(R.drawable.ic_bell, "Alerts", null, () -> a.startActivity(new Intent(a, AlertsActivity.class)));
         for (Hub.Item it : menu) if (in && it.id.equals("homenet")) row(R.drawable.ic_wake, "Wake a PC", null, () -> a.startActivity(new Intent(a, WakeActivity.class)));
         row(R.drawable.ic_sync, "Sync folders", null, () -> a.startActivity(new Intent(a, Prefs.configured(a) ? MainActivity.class : LoginActivity.class)));

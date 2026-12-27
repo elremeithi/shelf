@@ -93,6 +93,16 @@ Menu → **Privacy check** looks at every app of Google's on the phone: what it 
 
 It needs Shizuku and a RaidPilot from the end of December 2026 or newer. It only reads. Facts about Google's apps go to your RaidPilot and nowhere else; names of accounts, Wi-Fi networks, profiles and other apps stay on the phone.
 
+### Alarms
+
+From version 3.1. Menu → **Alarms**: an alarm clock, a timer and a stopwatch, on the phone itself. They need no RaidPilot server, no internet and no Shizuku.
+
+- **An alarm** has a label, days, one of nine sounds, a snooze and, if you like, tasks you must solve before it stops: sums, a pattern to repeat, a phrase to type and seven more. Try them under **Challenges**.
+- **It rings over the locked phone**, also after a restart before you unlocked it. An alarm that's more than an hour late, because the phone was off, is skipped. If you force stop the app, Android drops its alarms until you open it again.
+- **The timer** also runs full screen, as a small pop-up, or over other apps as a small picture.
+- **Alarm access**, at the bottom of the page, says whether the phone allows everything. The loudness is the phone's own alarm volume, and Do Not Disturb must let alarms through.
+- **From the Rise app:** Rise → Settings → Save backup, then here → the gear → Restore from file. Switch the alarms off in Rise afterwards, or both ring.
+
 ### Troubleshooter
 
 From version 3.0. Something on the phone doesn't work? Menu → **Troubleshooter**: say what's wrong, choose the app and the time, and press **Make the file**. It reads the phone's own logs with Shizuku, keeps what belongs to the problem, and makes one text file with an explanation at the start, written for Claude or ChatGPT. **Give it to Claude, ChatGPT…** hands it over, or save it.

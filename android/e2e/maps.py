@@ -631,6 +631,81 @@ def trouble():
     key("KEYCODE_HOME")
 
 
+def alarm():
+    """An alarm rings on the minute over the locked phone, and after a restart before the phone was unlocked once"""
+    menu("Alarms")
+    time.sleep(3)
+    print("access:", [n for n in screen() if phone.match(n, "Alarms & reminders.*|Notifications.*|Full-screen alarms.*|High priority alerts.*|Alarm access")])
+    if there("Alarm access") and there("Close"):
+        shot("alarm-access")
+        tap(wait("Close"), 1)
+    wait("My alarms")
+    shot("alarms")
+    tap(wait("Add alarm"), 2)
+    tap(scroll_to("Save alarm"), 3)  # 07:00, once
+    shot("alarm-set")
+    print("Android's next alarm clock:", sh("dumpsys alarm | grep -A3 -i 'next alarm clock'", check=False))
+    zone = sh("date +%z").strip()
+    off = (int(zone[1:3]) * 60 + int(zone[3:5])) * 60 * (-1 if zone[0] == "-" else 1)
+    rings = lambda: "AlarmSound" in sh(f"dumpsys activity services {APP}")
+
+    def clock(h, m, s):
+        """The next time it's this late, on the phone's own clock."""
+        now = int(sh("date +%s"))
+        day = (now + off) // 86400
+        at = day * 86400 + h * 3600 + m * 60 + s - off
+        print("clock:", sh(f"cmd alarm set-time {(at if at > now else at + 86400) * 1000}", check=False).strip(), sh("date").strip())
+
+    def heard(t=60):
+        end = time.time() + t
+        while not rings():
+            assert time.time() < end, sh("dumpsys alarm | grep -A3 -i 'next alarm clock'; date", check=False)
+            time.sleep(1)
+        print("rings at", sh("date").strip())
+
+    was = time.time()
+    sh("settings put global auto_time 0; settings put global auto_time_zone 0")
+    try:
+        key("KEYCODE_HOME", 1)
+        key("KEYCODE_SLEEP", 2)
+        clock(6, 59, 40)
+        time.sleep(3)
+        assert not rings(), "too early"
+        heard()
+        time.sleep(4)
+        assert "mWakefulness=Awake" in sh("dumpsys power"), "the screen stays dark"
+        print("sound:", sh("dumpsys audio | grep -i 'USAGE_ALARM' | grep -i started | head -n 3", check=False))
+        assert "state:started" in sh("dumpsys audio | grep USAGE_ALARM", check=False), "no sound"
+        shot("alarm-rings")
+        tap(wait("Dismiss"), 3)
+        assert not rings(), "it goes on"
+        sh(f"locksettings verify --old {phone.PIN}", check=False)
+        key("KEYCODE_WAKEUP", 1)
+        phone.unlock_screen()
+
+        menu("Alarms")
+        tap(wait("Toggle Alarm"), 2)
+        phone.adb("reboot")
+        phone.adb("wait-for-device", timeout=180)
+        end = time.time() + 240
+        while sh("getprop sys.boot_completed", check=False).strip() != "1":
+            assert time.time() < end, "it doesn't start"
+            time.sleep(2)
+        time.sleep(10)
+        state = sh("dumpsys user | grep -m1 State:", check=False)
+        print("after the restart:", state.strip())
+        clock(6, 59, 40)
+        heard()
+        assert "LOCKED" in sh("dumpsys user | grep -m1 State:", check=False), "it was unlocked"
+        time.sleep(4)
+        shot("alarm-locked")
+        tap(wait("Stop alarm"), 3)
+        assert not rings(), "it goes on"
+    finally:
+        sh(f"cmd alarm set-time {int(time.time()) * 1000}; settings put global auto_time 1", check=False)
+        print("the clock was changed for", round(time.time() - was), "s")
+
+
 def awake():
     """An app that the phone puts to sleep is kept awake, also after the phone changes it"""
     sh("cmd appops set app.vela RUN_ANY_IN_BACKGROUND ignore; am set-standby-bucket app.vela rare")
@@ -1075,7 +1150,7 @@ phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
 PARTS = {  # two phones side by side: each takes a while
     "drives": (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed),
-    "privacy": (installed, signed_in, shizuku_runs, privacy_check),
+    "privacy": (installed, signed_in, shizuku_runs, privacy_check, alarm),
     "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, trouble, awake, savings, hotspot, wireguard, apps_out, apps_in),
     "navigate": (installed, signed_in, list_comes, list_without_connection, list_from_the_page, list_from_a_map_app, notes, shared_notes, shared_paper, scans, wakes, alerts),
     "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, closely, which_place, vacation),

@@ -57,6 +57,7 @@ final class Go {
         out.add(new Target("do:send", "Send clipboard", R.drawable.ic_send, Kind.PHONE));
         if (has(menu, "documents")) out.add(new Target("do:scan", "Scan a paper", R.drawable.ic_scan, Kind.PHONE));
         if (has(menu, "homenet")) out.add(new Target("do:wake", "Wake a PC", R.drawable.ic_wake, Kind.PHONE));
+        out.add(new Target("do:alarms", "Alarms", R.drawable.ic_alarm, Kind.PHONE));
         out.add(new Target("do:alerts", "Alerts", R.drawable.ic_bell, Kind.PHONE));
         out.add(new Target("do:sync", "Sync now", R.drawable.ic_sync, Kind.PHONE));
         out.add(new Target("do:folders", "Sync folders", R.drawable.hub_shelf, Kind.PHONE));
@@ -107,6 +108,7 @@ final class Go {
             case "do:send": i = new Intent(c, ClipClient.signedIn(c) ? ClipSendActivity.class : ClipActivity.class); break;
             case "do:scan": i = BrowseActivity.at(c, "#/documents/scan"); break;
             case "do:wake": i = new Intent(c, WakeActivity.class); break;
+            case "do:alarms": i = new Intent(c, AlarmsActivity.class); break;
             case "do:alerts": i = new Intent(c, AlertsActivity.class); break;
             case "do:sync": i = null; syncNow(c); break;
             case "do:folders": i = new Intent(c, Prefs.configured(c) ? MainActivity.class : LoginActivity.class); break;

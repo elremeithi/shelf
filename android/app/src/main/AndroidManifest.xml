@@ -9,6 +9,13 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Alarms: ring on the minute, over the lock screen, with the phone's vibration. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Phone apps backs up every app you installed, Keep apps awake lists them, and One-time codes
          names the one a code came from: all three need to see which apps are there. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
@@ -220,6 +227,30 @@
         </service>
         <activity android:name=".CodesActivity" android:label="One-time codes" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AppsActivity" android:label="Phone apps" android:parentActivityName=".BrowseActivity" />
+        <!-- Alarms ring before the phone's first unlock too, so these three start without it. A window of its own:
+             over the lock screen, and as a small picture, it takes nothing else of RaidPilot along. -->
+        <activity
+            android:name=".AlarmsActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+            android:directBootAware="true"
+            android:exported="false"
+            android:label="Alarms"
+            android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="app.shelf.sync.alarms"
+            android:theme="@style/AppTheme.Shell"
+            android:windowSoftInputMode="adjustResize" />
+        <service android:name=".AlarmSound" android:directBootAware="true" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name=".AlarmClock" android:directBootAware="true" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".TroubleActivity" android:label="Troubleshooter" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AwakeActivity" android:label="Keep apps awake" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".WireguardActivity" android:label="Keep WireGuard on" android:parentActivityName=".AwakeActivity" android:windowSoftInputMode="adjustResize" />
