@@ -631,6 +631,53 @@ def trouble():
     key("KEYCODE_HOME")
 
 
+def malware():
+    """The malware check: a harmless app that looks like a bank trojan is found, before and after it's installed, and removed; off, the database is gone"""
+    trap = "/sdcard/Download/flashlight.apk"
+    subprocess.run(["adb", "push", "android/app/src/test/resources/trap.apk", trap], check=True, stdout=subprocess.DEVNULL)
+    kept = lambda: sh(f"su root ls /data/data/{APP}/no_backup/malware 2>/dev/null", check=False).split()
+    menu("Malware check")
+    wait("Malware check")
+    shot("malware-off")
+    assert not kept(), kept()
+    switch("Malware check")
+    tap(scroll_to("Check this phone"), 1)
+    began = time.time()
+    wait("No malware found.*", t=600)
+    print(f"the first check, with fetching the lists, took {time.time() - began:.0f} s:", kept())
+    assert {"reports", "servers", "spies", "spyfiles", "danger", "apps"} <= set(kept()), kept()
+    shot("malware-fine")
+    # it comes on the phone by hand
+    print(sh(f"cp {trap} /data/local/tmp/trap.apk && pm install -t --bypass-low-target-sdk-block /data/local/tmp/trap.apk", check=False, timeout=120))
+    began = time.time()
+    tap(scroll_to("Check again"), 1)
+    wait("1 app isn't safe", t=120)
+    print(f"the next one took {time.time() - began:.0f} s")
+    shot("malware-bad")
+    tap(scroll_to(".*, Not safe"), 2)
+    wait("It can use your phone in your place")
+    shot("malware-why")
+    tap(scroll_to("Remove it"), 1)
+    tap(wait("(?i)Remove"), 2)
+    wait("No malware found.*", t=60)
+    assert "com.example.flashlight" not in sh("pm list packages")
+    # the file, before it's installed
+    sh("content call --uri content://media --method scan_volume --arg external_primary", check=False)
+    time.sleep(5)
+    row = re.search(r"_id=(\d+), _display_name=flashlight.apk", sh("content query --uri content://media/external/file --projection _id:_display_name", check=False))
+    sh(f"am start -n {APP}/.MalwareActivity -a android.intent.action.VIEW -t application/vnd.android.package-archive -d content://media/external/file/{row[1]} --grant-read-uri-permission")
+    wait("Don't install it", t=60)
+    shot("malware-file")
+    # off: everything goes
+    menu("Malware check")
+    switch("Malware check")
+    tap(wait("(?i)Switch off"), 3)
+    wait("Fetches its database first.*")
+    assert not kept(), kept()
+    shot("malware-off-again")
+    key("KEYCODE_HOME")
+
+
 def alarm():
     """An alarm rings on the minute over the locked phone, and after a restart before the phone was unlocked once"""
     menu("Alarms")
@@ -1153,7 +1200,7 @@ hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
 PARTS = {  # two phones side by side: each takes a while
     "drives": (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed),
     "privacy": (installed, signed_in, shizuku_runs, privacy_check, alarm),
-    "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, trouble, awake, savings, hotspot, wireguard, apps_out, apps_in),
+    "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, trouble, malware, awake, savings, hotspot, wireguard, apps_out, apps_in),
     "navigate": (installed, signed_in, list_comes, list_without_connection, list_from_the_page, list_from_a_map_app, notes, shared_notes, shared_paper, scans, wakes, alerts),
     "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, closely, which_place, vacation),
 }

@@ -251,6 +251,18 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <activity android:name=".MalwareActivity" android:label="Malware check" android:exported="true" android:launchMode="singleTop" android:parentActivityName=".BrowseActivity">
+            <intent-filter android:label="Check for malware">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+            <intent-filter android:label="Check for malware">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+        </activity>
         <activity android:name=".TroubleActivity" android:label="Troubleshooter" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AwakeActivity" android:label="Keep apps awake" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".WireguardActivity" android:label="Keep WireGuard on" android:parentActivityName=".AwakeActivity" android:windowSoftInputMode="adjustResize" />

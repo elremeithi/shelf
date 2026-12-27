@@ -871,7 +871,15 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
 
     private final WebPick pick = new WebPick(this);
 
+    /** A file that another screen of the app has ready for the next button in a page that asks for one. */
+    private static Uri ready;
+    private static long readyAt;
+    static void ready(Uri u) { ready = u; readyAt = android.os.SystemClock.elapsedRealtime(); }
+
     boolean choose(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams p) {
+        Uri u = ready;
+        ready = null;
+        if (u != null && cur.startsWith("#/apkclean") && android.os.SystemClock.elapsedRealtime() - readyAt < 10 * 60_000) { cb.onReceiveValue(new Uri[]{u}); return true; }
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         fileCallback = cb;
         if (pick.open(p, "Upload to the hub", PICK_FILES)) return true;

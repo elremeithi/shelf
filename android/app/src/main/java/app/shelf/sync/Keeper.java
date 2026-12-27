@@ -12,7 +12,7 @@ import androidx.work.WorkerParameters;
 
 import java.util.concurrent.TimeUnit;
 
-/** Every quarter of an hour: are codes still seen, and are the chosen apps still kept awake, is the hotspot still looked after, and are there alerts? Takes a second or two. */
+/** Every quarter of an hour: are codes still seen, and are the chosen apps still kept awake, is the hotspot still looked after, are there alerts, and is a new app harmful? Takes a second or two. */
 public class Keeper extends Worker {
     public Keeper(@NonNull Context c, @NonNull WorkerParameters p) { super(c, p); }
 
@@ -25,13 +25,14 @@ public class Keeper extends Worker {
         if (Hotspot.on(c) && !HotspotService.running) HotspotService.sync(c);
         if (Wireguard.on(c) && !WireguardService.running) WireguardService.sync(c);
         if (Alerts.wanted(c) && !ClipService.state.equals("Connected")) Alerts.check(c); // else they come by themselves
+        try { Malware.quick(c); } catch (Exception e) { Log.w("malware", "check: " + e); }
         return Result.success();
     }
 
     static void plan(Context ctx) {
         Context c = ctx.getApplicationContext();
         WorkManager wm = WorkManager.getInstance(c);
-        if (!Codes.wanted(c) && Awake.chosen(c).isEmpty() && !Hotspot.on(c) && !Wireguard.on(c) && !Alerts.wanted(c)) { wm.cancelUniqueWork("keeper"); return; }
+        if (!Codes.wanted(c) && Awake.chosen(c).isEmpty() && !Hotspot.on(c) && !Wireguard.on(c) && !Alerts.wanted(c) && !Malware.auto(c)) { wm.cancelUniqueWork("keeper"); return; }
         wm.enqueueUniquePeriodicWork("keeper", ExistingPeriodicWorkPolicy.KEEP, new PeriodicWorkRequest.Builder(Keeper.class, 15, TimeUnit.MINUTES).build());
     }
 }

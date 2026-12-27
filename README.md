@@ -112,6 +112,20 @@ From version 3.0. Something on the phone doesn't work? Menu → **Troubleshooter
 - **What's private is taken out:** e-mail addresses, phone numbers, places, network names, public addresses, keys, the rest of links and what notifications say. It can miss something, so look at the file before you give it to somebody. Nothing is sent by itself.
 - It only reads. While it records, Android's log gets more room, and its usual size afterwards.
 
+### Malware check
+
+From version 3.2. Menu → **Malware check** looks for malware, trojans and viruses in the apps on the phone, and in a file before you install it. All of it happens on the phone: nothing is uploaded.
+
+- **Switch it on** first. It fetches its database, about 10 MB. **Switched off, the database and everything it found are deleted.**
+- **Check this phone** reads each app's code and rights. The first time takes a few minutes, afterwards only new and updated apps are read. Each one **looks fine**, needs you to **be careful**, or is **not safe**, with the reasons.
+- **Check a file:** choose an .apk, .apks, .xapk or .apkm, or share one from another app → **Check for malware**.
+- **Check new apps by itself** looks at new and updated apps within a quarter of an hour, and every few days at all of them with the newest lists. You get a notification only when something is wrong.
+- **With Shizuku** it also knows which apps may show themselves over others, and does something about a bad one after asking you: **Remove it**, **Switch it off** (it can't start until you switch it on again), or **Take its rights away**.
+- **I know it: it's fine** stops the warnings about an app you trust, such as a password manager that fills in forms.
+- **Ask the server too** hands one app to the check on your RaidPilot, which also has ClamAV, a virus scanner that's too big for a phone. Only then something is uploaded, and only to your own server.
+
+It looks for the same things as the server's check, with the same rules (`assets/malware/rules.json` is `hub/apk_malware.json` of RaidPilot; newer ones are fetched), and with the public lists of [Zimperium](https://github.com/Zimperium/IOC), [Echap](https://github.com/AssoEchap/stalkerware-indicators) and [HaGeZi](https://github.com/hagezi/dns-blocklists). Of the apps that came with the phone, only names and makers are compared with the lists. No check finds everything, and now and then one is wrong about a harmless app.
+
 ### Clipboard sync with RaidPilot
 
 The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then sign in with your hub user; this phone gets its own sign-in, listed under the hub's Settings).
