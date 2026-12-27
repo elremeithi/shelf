@@ -20,10 +20,10 @@ final class Choose {
         String[] s = new String[Hotspot.EVERY.length + 1];
         for (int i = 0; i < Hotspot.EVERY.length; i++) { s[i] = Hotspot.everySays(Hotspot.EVERY[i]); if (Hotspot.EVERY[i] == is) at = i; }
         s[s.length - 1] = at == s.length - 1 ? "Another time (" + Hotspot.time(is) + ")…" : "Another time…";
-        new AlertDialog.Builder(a).setTitle("How often to try").setSingleChoiceItems(s, at, (d, i) -> {
+        Ui.closable(new AlertDialog.Builder(a).setTitle("How often to try").setSingleChoiceItems(s, at, (d, i) -> {
             d.dismiss();
             if (i < Hotspot.EVERY.length) { chosen.accept(Hotspot.EVERY[i]); } else own(a, is, chosen);
-        }).setNegativeButton("Close", null).show();
+        }).setNegativeButton("Close", null).show());
     }
 
     private static void own(Activity a, int is, IntConsumer chosen) {
@@ -47,7 +47,7 @@ final class Choose {
         g.check(hours ? h.getId() : m.getId());
         Ui.add(l, g, 8);
         AlertDialog d = new AlertDialog.Builder(a).setTitle("Try every…").setView(l).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
-        d.show();
+        Ui.closable(d);
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             int k = 0;
             try { k = Integer.parseInt(n.getText().toString().trim()); } catch (NumberFormatException ignored) { }
@@ -62,6 +62,6 @@ final class Choose {
         int at = 0;
         String[] s = new String[Hotspot.LASTS.length];
         for (int i = 0; i < s.length; i++) { s[i] = Hotspot.lastsSays(Hotspot.LASTS[i]); if (Hotspot.LASTS[i] == is) at = i; }
-        new AlertDialog.Builder(a).setTitle("For how long").setSingleChoiceItems(s, at, (d, i) -> { d.dismiss(); chosen.accept(Hotspot.LASTS[i]); }).setNegativeButton("Close", null).show();
+        Ui.closable(new AlertDialog.Builder(a).setTitle("For how long").setSingleChoiceItems(s, at, (d, i) -> { d.dismiss(); chosen.accept(Hotspot.LASTS[i]); }).setNegativeButton("Close", null).show());
     }
 }

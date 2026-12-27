@@ -175,12 +175,12 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if (p.mode == SyncEngine.Mode.MOVE) {
-                    new AlertDialog.Builder(this)
+                    Ui.closable(new AlertDialog.Builder(this)
                             .setTitle("Move files to the server?")
                             .setMessage("Files in " + p.localName + " are uploaded to " + p.remotePath + ". Each one is removed from the phone only after the server confirms it has an identical copy.")
                             .setPositiveButton("Move", (d, w) -> start(p.id))
                             .setNegativeButton("Cancel", null)
-                            .show();
+                            .show());
                 } else start(p.id);
             });
             btns.addView(edit);
@@ -196,14 +196,14 @@ public class MainActivity extends Activity {
     private void askHeld(long id) {
         Db.Pair p = Db.get(this).pair(id);
         if (p == null || p.held() == 0) return;
-        new AlertDialog.Builder(this)
+        Ui.closable(new AlertDialog.Builder(this)
                 .setTitle("Delete these too?")
                 .setMessage(SyncWorker.heldText(p.heldPhone, p.heldServer) + "\n\nIf you deleted them, delete them on the other side too"
                         + (p.heldPhone > 0 ? ": on the server they go to the trash" : ": on the phone that's for good") + ". If not, bring them back.")
                 .setPositiveButton("Delete them too", (d, w) -> start(id, SyncEngine.Deletions.PASS_ALL))
                 .setNeutralButton("Bring them back", (d, w) -> start(id, SyncEngine.Deletions.BRING_BACK))
                 .setNegativeButton("Later", null)
-                .show();
+                .show());
     }
 
     private void start(long id) { start(id, null); }
@@ -279,7 +279,7 @@ public class MainActivity extends Activity {
             case 1:
                 for (Db.Pair p : Db.get(this).pairs()) if (p.mode == SyncEngine.Mode.TWO_WAY) start(p.id);
                 if (Db.get(this).pairs().stream().anyMatch(p -> p.mode == SyncEngine.Mode.MOVE))
-                    new AlertDialog.Builder(this).setMessage("Two-way folders started. Folders set to \"Move to server\" are started one by one with their own Sync now button, so files are never removed from the phone by accident.").setPositiveButton("OK", null).show();
+                    Ui.closable(new AlertDialog.Builder(this).setMessage("Two-way folders started. Folders set to \"Move to server\" are started one by one with their own Sync now button, so files are never removed from the phone by accident.").setPositiveButton("OK", null).show());
                 return true;
             case 2:
                 startActivity(new Intent(this, LoginActivity.class));

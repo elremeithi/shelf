@@ -136,6 +136,31 @@ final class Ui {
 
     static void add(LinearLayout parent, View v, float topDp) { parent.addView(v, fill(parent.getContext(), topDp)); }
 
+    /** Shows a dialog with an X at its top right, which does what Back does. */
+    static android.app.AlertDialog closable(android.app.AlertDialog d) {
+        if (!d.isShowing()) d.show();
+        android.view.Window w = d.getWindow();
+        android.widget.FrameLayout f = w == null ? null : w.findViewById(android.R.id.content);
+        if (f == null || f.findViewWithTag("x") != null) return d;
+        Context c = d.getContext();
+        android.widget.ImageButton x = new android.widget.ImageButton(c);
+        x.setTag("x");
+        x.setContentDescription("Close");
+        x.setImageResource(android.R.drawable.ic_menu_close_clear_cancel);
+        android.content.res.TypedArray a = c.obtainStyledAttributes(new int[]{android.R.attr.textColorSecondary, android.R.attr.selectableItemBackgroundBorderless});
+        x.setImageTintList(a.getColorStateList(0));
+        x.setBackground(a.getDrawable(1));
+        a.recycle();
+        x.setOnClickListener(v -> d.cancel());
+        f.addView(x, new android.widget.FrameLayout.LayoutParams(dp(c, 48), dp(c, 48), android.view.Gravity.TOP | android.view.Gravity.END));
+        // a long title or message ends before it
+        int id = c.getResources().getIdentifier("alertTitle", "id", "android");
+        View t = id == 0 ? null : d.findViewById(id);
+        if (t == null || t.getVisibility() != View.VISIBLE || !(t instanceof TextView) || ((TextView) t).length() == 0) t = d.findViewById(android.R.id.message);
+        if (t != null) t.setPaddingRelative(t.getPaddingStart(), t.getPaddingTop(), Math.max(t.getPaddingEnd(), dp(c, 32)), t.getPaddingBottom());
+        return d;
+    }
+
     static String ago(long t) {
         if (t <= 0) return "never";
         long s = (System.currentTimeMillis() - t) / 1000;

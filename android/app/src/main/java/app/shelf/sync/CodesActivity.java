@@ -261,9 +261,9 @@ public class CodesActivity extends Activity {
         if (!from.isEmpty()) { names.add("Messages from " + from); does.add(() -> Codes.ignore(this, pkg, app, from)); }
         names.add(pkg.equals("sms") ? "All text messages" : "Everything from " + app);
         does.add(() -> Codes.ignore(this, pkg, app, ""));
-        new AlertDialog.Builder(this).setTitle("Which should RaidPilot leave alone?")
+        Ui.closable(new AlertDialog.Builder(this).setTitle("Which should RaidPilot leave alone?")
                 .setItems(names.toArray(new String[0]), (d, i) -> { does.get(i).run(); draw(); })
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton("Cancel", null).show());
     }
 
     // ---------- lines ----------

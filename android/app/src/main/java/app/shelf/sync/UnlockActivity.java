@@ -122,7 +122,7 @@ public class UnlockActivity extends SignActivity {
         }
         Button panic = Ui.button(this, "Panic: lock the server down", false);
         panic.setTextColor(getColor(R.color.danger));
-        panic.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setTitle("Lock the server down?")
+        panic.setOnClickListener(v -> Ui.closable(new android.app.AlertDialog.Builder(this).setTitle("Lock the server down?")
                 .setMessage("Internet, file sharing and containers stop until you unlock it from this phone or at home.")
                 .setPositiveButton("Panic", (d, w) -> Ui.IO.execute(() -> {
                     String fail = null;
@@ -130,7 +130,7 @@ public class UnlockActivity extends SignActivity {
                     String f = fail;
                     runOnUiThread(() -> { android.widget.Toast.makeText(this, f == null ? "The server is locking down" : f, android.widget.Toast.LENGTH_LONG).show(); if (f == null) draw(); });
                 }))
-                .setNegativeButton("Cancel", null).show());
+                .setNegativeButton("Cancel", null).show()));
         Ui.add(page, panic, 18);
         drawForget();
     }

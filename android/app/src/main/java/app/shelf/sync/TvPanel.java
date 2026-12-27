@@ -180,7 +180,7 @@ final class TvPanel {
             }
         });
         dlg.setOnDismissListener(d -> disc.stop());
-        dlg.show();
+        Ui.closable(dlg);
         disc.start();
         // Say so if nothing turns up.
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {

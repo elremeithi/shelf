@@ -85,9 +85,9 @@ public class HubActivity extends Activity {
                 busy.setVisibility(View.GONE);
                 go.setEnabled(true);
                 if (f == null) { done(u, h); return; }
-                new AlertDialog.Builder(this).setTitle("Save it anyway?")
+                Ui.closable(new AlertDialog.Builder(this).setTitle("Save it anyway?")
                         .setMessage("No hub answered there right now.\n\n" + f + "\n\nThe address at home answers only when this phone is at home.")
-                        .setPositiveButton("Save", (d, w) -> done(u, h)).setNegativeButton("Change it", null).show();
+                        .setPositiveButton("Save", (d, w) -> done(u, h)).setNegativeButton("Change it", null).show());
             });
         });
     }

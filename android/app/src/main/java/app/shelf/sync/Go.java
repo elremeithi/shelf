@@ -69,6 +69,7 @@ final class Go {
         out.add(new Target("do:awake", "Keep apps awake", R.drawable.ic_awake, Kind.PHONE));
         out.add(new Target("do:apps", "Phone apps", R.drawable.ic_apps, Kind.PHONE));
         out.add(new Target("do:privacy", "Privacy check", R.drawable.ic_eye, Kind.PHONE));
+        out.add(new Target("do:trouble", "Troubleshooter", R.drawable.ic_trouble, Kind.PHONE));
         return out;
     }
 
@@ -118,6 +119,7 @@ final class Go {
             case "do:awake": i = new Intent(c, AwakeActivity.class); break;
             case "do:apps": i = new Intent(c, AppsActivity.class); break;
             case "do:privacy": i = new Intent(c, PrivacyActivity.class); break;
+            case "do:trouble": i = new Intent(c, TroubleActivity.class); break;
             default: i = key.startsWith("do:") ? null : BrowseActivity.at(c, key);
         }
         if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

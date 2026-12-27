@@ -26,7 +26,7 @@ final class Servers {
         int n = 0;
         for (Db.Pair p : Db.get(a).pairs()) if (p.serverId == s.id) n++;
         String syncs = n == 0 ? "" : n == 1 ? " Its sync folder is removed too." : " Its " + n + " sync folders are removed too.";
-        new AlertDialog.Builder(a)
+        Ui.closable(new AlertDialog.Builder(a)
                 .setTitle("Remove " + s.label() + "?")
                 .setMessage("The app forgets this server and its login." + syncs + " No files are deleted, on the phone or the server.")
                 .setPositiveButton("Remove", (d, w) -> {
@@ -41,6 +41,6 @@ final class Servers {
                     a.startActivity(next);
                 })
                 .setNegativeButton("Cancel", null)
-                .show();
+                .show());
     }
 }

@@ -77,8 +77,8 @@ public class AwayActivity extends Activity {
         ids.sort((x, y) -> by.compare(Away.name(x), Away.name(y)));
         String[] names = new String[ids.size()];
         for (int i = 0; i < names.length; i++) names[i] = Away.name(ids.get(i));
-        new AlertDialog.Builder(this).setTitle("Country")
+        Ui.closable(new AlertDialog.Builder(this).setTitle("Country")
                 .setSingleChoiceItems(names, ids.indexOf(country), (d, i) -> { country = ids.get(i); show(); d.dismiss(); })
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton("Cancel", null).show());
     }
 }

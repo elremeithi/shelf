@@ -93,6 +93,15 @@ Menu → **Privacy check** looks at every app of Google's on the phone: what it 
 
 It needs Shizuku and a RaidPilot from the end of December 2026 or newer. It only reads. Facts about Google's apps go to your RaidPilot and nowhere else; names of accounts, Wi-Fi networks, profiles and other apps stay on the phone.
 
+### Troubleshooter
+
+Something on the phone doesn't work? Menu → **Troubleshooter**: say what's wrong, choose the app and the time, and press **Make the file**. It reads the phone's own logs with Shizuku, keeps what belongs to the problem, and makes one text file with an explanation at the start, written for Claude or ChatGPT. **Give it to Claude, ChatGPT…** hands it over, or save it.
+
+- **Recording works best.** Android throws old lines away, often within an hour. If you can make the problem happen, press **I can make it happen: record it**, do it, and come back.
+- **Everything, for Claude Code or Codex** makes a longer file. Leave it off for a chat.
+- **What's private is taken out:** e-mail addresses, phone numbers, places, network names, public addresses, keys, the rest of links and what notifications say. It can miss something, so look at the file before you give it to somebody. Nothing is sent by itself.
+- It only reads. While it records, Android's log gets more room, and its usual size afterwards.
+
 ### Clipboard sync with RaidPilot
 
 The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then sign in with your hub user; this phone gets its own sign-in, listed under the hub's Settings).

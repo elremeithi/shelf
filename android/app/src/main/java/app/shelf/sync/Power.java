@@ -100,6 +100,6 @@ final class Power {
             Ui.add(l, card, i == OFF ? 4 : 10);
         }
         Ui.add(l, Ui.text(a, "Never slowed: the panic button, unlocking the server, sign-in prompts, one-time codes, everything under Keep apps awake (your apps, the hotspot and WireGuard), and what you start yourself, like Sync now.", 13, R.color.dim, false), 14);
-        d.show();
+        Ui.closable(d);
     }
 }

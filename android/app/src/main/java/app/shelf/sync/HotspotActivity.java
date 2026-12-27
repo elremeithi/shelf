@@ -263,9 +263,9 @@ public class HotspotActivity extends Activity {
         if (l.isEmpty()) { Toast.makeText(this, "They're all on the list", Toast.LENGTH_SHORT).show(); return; }
         String[] a = l.toArray(new String[0]);
         boolean[] ticked = new boolean[a.length];
-        new AlertDialog.Builder(this).setTitle("Which are hotspots?").setMultiChoiceItems(a, ticked, (d, i, on) -> ticked[i] = on)
+        Ui.closable(new AlertDialog.Builder(this).setTitle("Which are hotspots?").setMultiChoiceItems(a, ticked, (d, i, on) -> ticked[i] = on)
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Add", (d, w) -> { for (int i = 0; i < a.length; i++) if (ticked[i]) Hotspot.add(this, a[i]); draw(); }).show();
+                .setPositiveButton("Add", (d, w) -> { for (int i = 0; i < a.length; i++) if (ticked[i]) Hotspot.add(this, a[i]); draw(); }).show());
     }
 
     // ---------- when ----------

@@ -597,6 +597,35 @@ def tools_apps():
     adb("install-multiple", f"{parts}/base.apk", f"{parts}/split_config.xxhdpi.apk")
 
 
+def trouble():
+    """The Troubleshooter: an app crashes, and one text file says so, without what's private"""
+    sh("log -t VelaTest 'mail sam@example.com from app.vela'; monkey -p app.vela -c android.intent.category.LAUNCHER 1")
+    time.sleep(6)
+    sh("am crash app.vela")
+    time.sleep(4)
+    menu("Troubleshooter")
+    shot("trouble")
+    tap(wait("Which app\\?.*"), 2)
+    shot("trouble-apps")
+    tap(wait("Close"), 1)  # the X at the top right
+    assert not there("No app in particular"), "the X doesn't close it"
+    tap(wait("Which app\\?.*"), 2)
+    tap(scroll_to("Vela.*"), 2)
+    wait("App: Vela.*")
+    began = time.time()
+    tap(scroll_to("Make the file"), 1)
+    wait("Your file is ready", t=240)
+    print(f"it took {time.time() - began:.0f} s")
+    shot("trouble-file")
+    text = sh(f"su root cat /data/data/{APP}/cache/trouble/phone-problem.txt", timeout=60)
+    print(len(text), "characters\n" + text[:3000])
+    print("sections:", [(p.split("\n", 1)[0], len(p)) for p in text.split("\n## ")[1:]])
+    assert "(app.vela)" in text and "sam@example.com" not in text and "<mail-1>" in text, "what's private"
+    assert "data_app_crash app.vela" in text and "VelaTest" in text and "versionName" in text, "the crash"
+    assert 5_000 < len(text) < 450_000, len(text)
+    key("KEYCODE_HOME")
+
+
 def awake():
     """An app that the phone puts to sleep is kept awake, also after the phone changes it"""
     sh("cmd appops set app.vela RUN_ANY_IN_BACKGROUND ignore; am set-standby-bucket app.vela rare")
@@ -768,7 +797,7 @@ def wireguard():
     tap(scroll_to("WireGuard: tunnel, key and times"), 3)
     tap(scroll_to("Keep it on"), 3)
     assert "WireguardService" not in sh(f"dumpsys activity services {APP}"), "still running"
-    sh(f"pm uninstall {WG}")
+    sh(f"am force-stop {WG}")  # taking it out while its VPN still winds down crashes the emulator's Android
     sh("settings put global low_power 0; cmd battery reset")
 
 
@@ -1042,7 +1071,7 @@ hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
 PARTS = {  # two phones side by side: each takes a while
     "drives": (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed),
     "privacy": (installed, signed_in, shizuku_runs, privacy_check),
-    "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, awake, savings, hotspot, wireguard, apps_out, apps_in),
+    "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, trouble, awake, savings, hotspot, wireguard, apps_out, apps_in),
     "navigate": (installed, signed_in, list_comes, list_without_connection, list_from_the_page, list_from_a_map_app, notes, shared_notes, shared_paper, scans, wakes, alerts),
     "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, closely, which_place, vacation),
 }

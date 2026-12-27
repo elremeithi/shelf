@@ -63,11 +63,11 @@ final class WebAsks {
         any = anyOf;
         yes = ok;
         no = refuse;
-        dialog = new AlertDialog.Builder(a).setTitle("Let this page " + what + "?")
+        dialog = Ui.closable(new AlertDialog.Builder(a).setTitle("Let this page " + what + "?")
                 .setMessage("A page of your hub asks for it. It's allowed until you close the app.")
                 .setPositiveButton("Allow", (d, w) -> { if (granted()) done(true); else a.requestPermissions(perms, REQ); })
                 .setNegativeButton("Don't allow", (d, w) -> done(false))
-                .setOnCancelListener(d -> done(false)).show();
+                .setOnCancelListener(d -> done(false)).show());
     }
 
     private boolean granted() {

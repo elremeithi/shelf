@@ -57,10 +57,10 @@ public class PromptActivity extends SignActivity {
     private boolean here() { return getIntent().getBooleanExtra("here", false); }
 
     private void confirmPanic(String id) {
-        new android.app.AlertDialog.Builder(this).setTitle("Lock the server down?")
+        Ui.closable(new android.app.AlertDialog.Builder(this).setTitle("Lock the server down?")
                 .setMessage("Internet, file sharing and containers stop until you unlock it.")
                 .setPositiveButton("Panic", (d, w) -> send(id, "panic", null))
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton("Cancel", null).show());
     }
 
     private void send(String id, String answer, byte[] sig) {

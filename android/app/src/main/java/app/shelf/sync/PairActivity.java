@@ -112,15 +112,15 @@ public class PairActivity extends Activity {
 
         if (pair.id != 0) {
             Button forget = Ui.button(this, "Forget sync history", false);
-            forget.setOnClickListener(v -> new AlertDialog.Builder(this)
+            forget.setOnClickListener(v -> Ui.closable(new AlertDialog.Builder(this)
                     .setTitle("Forget sync history?")
                     .setMessage("The next two-way sync compares both folders from scratch: files deleted on one side since earlier syncs are copied back from the other side. Nothing is deleted.")
                     .setPositiveButton("Forget", (d, w) -> { Db.get(this).forget(pair.id); Toast.makeText(this, "Sync history cleared", Toast.LENGTH_SHORT).show(); })
-                    .setNegativeButton("Cancel", null).show());
+                    .setNegativeButton("Cancel", null).show()));
             Ui.add(page, forget, 24);
             Button del = Ui.button(this, "Remove this sync", false);
             del.setTextColor(Ui.color(this, R.color.danger));
-            del.setOnClickListener(v -> new AlertDialog.Builder(this)
+            del.setOnClickListener(v -> Ui.closable(new AlertDialog.Builder(this)
                     .setTitle("Remove this sync?")
                     .setMessage("Only the pairing is removed. No files are deleted on the phone or the server.")
                     .setPositiveButton("Remove", (d, w) -> {
@@ -129,7 +129,7 @@ public class PairActivity extends Activity {
                         try { getContentResolver().releasePersistableUriPermission(Uri.parse(pair.localUri), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception ignored) {}
                         finish();
                     })
-                    .setNegativeButton("Cancel", null).show());
+                    .setNegativeButton("Cancel", null).show()));
             Ui.add(page, del, 8);
         }
     }
@@ -192,11 +192,11 @@ public class PairActivity extends Activity {
             if (pair.id != 0) SyncWorker.forgetHeld(this, pair.id);
         } else if (pair.deletes == Db.Pair.KEEP || modeChanged || targetChanged) pair.deletes = Db.Pair.SETTLING;
         if (pair.mode == SyncEngine.Mode.MOVE && pair.intervalMinutes > 0 && (pair.id == 0 || modeChanged)) {
-            new AlertDialog.Builder(this)
+            Ui.closable(new AlertDialog.Builder(this)
                     .setTitle("Move files automatically?")
                     .setMessage("Every " + MainActivity.interval(pair.intervalMinutes) + ", files in " + pair.localName + " will be uploaded and then removed from the phone once the server confirms it has them.")
                     .setPositiveButton("Yes", (d, w) -> store(modeChanged || targetChanged))
-                    .setNegativeButton("Cancel", null).show();
+                    .setNegativeButton("Cancel", null).show());
             return;
         }
         store(modeChanged || targetChanged);
@@ -248,7 +248,7 @@ public class PairActivity extends Activity {
                     .setNegativeButton("Cancel", null)
                     .create();
             dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> newFolder()));
-            dialog.show();
+            Ui.closable(dialog);
             load();
         }
 
@@ -258,7 +258,7 @@ public class PairActivity extends Activity {
             int p = Ui.dp(PairActivity.this, 20);
             wrap.setPadding(p, p / 2, p, 0);
             wrap.addView(name);
-            new AlertDialog.Builder(PairActivity.this)
+            Ui.closable(new AlertDialog.Builder(PairActivity.this)
                     .setTitle("New folder in " + path)
                     .setView(wrap)
                     .setPositiveButton("Create", (d, w) -> {
@@ -274,7 +274,7 @@ public class PairActivity extends Activity {
                             }
                         });
                     })
-                    .setNegativeButton("Cancel", null).show();
+                    .setNegativeButton("Cancel", null).show());
         }
 
         void load() {

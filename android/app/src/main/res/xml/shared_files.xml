@@ -2,4 +2,5 @@
 <paths>
     <files-path name="places" path="places/" />
     <cache-path name="photos" path="photos/" />
+    <cache-path name="trouble" path="trouble/" />
 </paths>

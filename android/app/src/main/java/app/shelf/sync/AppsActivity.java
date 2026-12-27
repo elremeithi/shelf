@@ -356,7 +356,7 @@ public class AppsActivity extends Activity {
             names.add(p.optString("name") + " (" + (p.optJSONArray("apps") == null ? 0 : p.optJSONArray("apps").length()) + " apps)");
             ids.add(p.optString("id"));
         }
-        new AlertDialog.Builder(this).setTitle("Which phone's apps?").setItems(names.toArray(new String[0]), (d, i) -> { from = ids.get(i); chosen = false; tickNew(); draw(); }).show();
+        Ui.closable(new AlertDialog.Builder(this).setTitle("Which phone's apps?").setItems(names.toArray(new String[0]), (d, i) -> { from = ids.get(i); chosen = false; tickNew(); draw(); }).show());
     }
 
     private void install() {

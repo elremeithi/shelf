@@ -318,21 +318,21 @@ public class PlacesActivity extends Activity {
             names[i + 1] = apps.get(i).name;
             if (apps.get(i).pkg.equals(Navigate.chosen(this))) now = i + 1;
         }
-        new AlertDialog.Builder(this).setTitle("Start with").setSingleChoiceItems(names, now, (d, i) -> {
+        Ui.closable(new AlertDialog.Builder(this).setTitle("Start with").setSingleChoiceItems(names, now, (d, i) -> {
             String pkg = i == 0 ? "" : apps.get(i - 1).pkg;
             Navigate.choose(this, pkg);
             d.dismiss();
             apps = Navigate.apps(this);
             draw();
             if (pkg.equals(Navigate.VELA)) vela();
-        }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton("Cancel", null).show());
     }
 
     /** Vela shows the route first, unless its own setting says to start. */
     private void vela() {
-        new AlertDialog.Builder(this).setTitle("One setting in Vela")
+        Ui.closable(new AlertDialog.Builder(this).setTitle("One setting in Vela")
                 .setMessage("Vela shows the route first. To make it start at once: in Vela, open Settings → Navigation → Links from other apps, and pick Start navigation.")
-                .setPositiveButton("OK", null).show();
+                .setPositiveButton("OK", null).show());
     }
 
     // ---------- one place ----------
@@ -471,7 +471,7 @@ public class PlacesActivity extends Activity {
         String[] names = new String[l.size() + 1];
         names[0] = "Your choice under Start with";
         for (int i = 0; i < l.size(); i++) names[i + 1] = "Always " + l.get(i).name;
-        new AlertDialog.Builder(this).setTitle("A tap on it starts with").setItems(names, (d, i) -> {
+        Ui.closable(new AlertDialog.Builder(this).setTitle("A tap on it starts with").setItems(names, (d, i) -> {
             Navigate.App a = i == 0 ? null : l.get(i - 1);
             boolean ok = false;
             try {
@@ -484,7 +484,7 @@ public class PlacesActivity extends Activity {
                 ok = sm.isRequestPinShortcutSupported() && sm.requestPinShortcut(s, null);
             } catch (Exception ignored) { }
             if (!ok) Toast.makeText(this, "Your home screen app doesn't take shortcuts from apps", Toast.LENGTH_LONG).show();
-        }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton("Cancel", null).show());
     }
 
     /** The place's emoji or first letter on charcoal, with the map app's own icon in the corner. */

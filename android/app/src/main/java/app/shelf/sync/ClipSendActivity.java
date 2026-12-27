@@ -236,12 +236,12 @@ public class ClipSendActivity extends Activity {
                 finish();
             });
         }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        Ui.closable(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(!many.isEmpty() ? "Share " + many.size() + " files" : sUri != null ? "Share " + (sName == null ? "the file" : sName) : "Share to RaidPilot")
                 .setItems(labels.toArray(new String[0]), (d, i) -> acts.get(i).run())
                 .setNegativeButton("Cancel", (d, i) -> finish())
                 .setOnCancelListener(d -> finish())
-                .show();
+                .show());
     }
 
     // ---------------- to the list of places ----------------
@@ -280,7 +280,7 @@ public class ClipSendActivity extends Activity {
                     });
                 }).setNegativeButton("Cancel", (d, i) -> finish()).setOnCancelListener(d -> finish());
         if (!at.has("lat")) b.setMessage("The link has a name but no position. The map app looks for \"" + look + "\" when you start.");
-        b.show();
+        Ui.closable(b.show());
     }
 
     // ---------------- to the Timeline: what a map app calls a place ----------------
@@ -313,7 +313,7 @@ public class ClipSendActivity extends Activity {
             }));
             if (here != null) b.setNeutralButton("I'm there now", (d, i) -> sendPlaces(one(name, here.getLatitude(), here.getLongitude())));
         }
-        b.show();
+        Ui.closable(b.show());
     }
 
     private static List<MapPlaces.Place> one(android.widget.EditText name, double lat, double lon) {
@@ -374,7 +374,7 @@ public class ClipSendActivity extends Activity {
                             .setNegativeButton("Cancel", (d, i) -> finish())
                             .setOnCancelListener(d -> finish());
                     if (fs.isEmpty()) b.setMessage(path.isEmpty() ? "Shelf has no folders yet: it's saved at the top." : "No folders inside.");
-                    b.show();
+                    Ui.closable(b.show());
                 });
             } catch (Exception e) {
                 finishWith("Shelf: " + e.getMessage());

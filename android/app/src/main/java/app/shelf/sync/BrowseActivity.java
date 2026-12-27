@@ -789,7 +789,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     }
 
     void confirmSignOut() {
-        new AlertDialog.Builder(this).setTitle("Sign out of the hub?")
+        Ui.closable(new AlertDialog.Builder(this).setTitle("Sign out of the hub?")
                 .setMessage("The hub's pages and apps close here. Sync folders, clipboard sync, codes and unlocking have their own sign-in and go on.")
                 .setPositiveButton("Sign out", (d, w) -> {
                     String at = base;
@@ -800,7 +800,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
                     title.setText("Signing out…");
                     Ui.IO.execute(() -> { Hub.signOut(at); runOnUiThread(() -> { if (!isDestroyed() && cur.isEmpty()) open("#/home", false); }); });
                 })
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton("Cancel", null).show());
     }
 
     // ---------- the way to a place, from the hub's own page ----------

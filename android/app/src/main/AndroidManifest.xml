@@ -220,6 +220,7 @@
         </service>
         <activity android:name=".CodesActivity" android:label="One-time codes" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AppsActivity" android:label="Phone apps" android:parentActivityName=".BrowseActivity" />
+        <activity android:name=".TroubleActivity" android:label="Troubleshooter" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AwakeActivity" android:label="Keep apps awake" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".WireguardActivity" android:label="Keep WireGuard on" android:parentActivityName=".AwakeActivity" android:windowSoftInputMode="adjustResize" />
         <service

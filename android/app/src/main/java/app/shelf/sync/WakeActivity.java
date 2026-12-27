@@ -31,15 +31,15 @@ public class WakeActivity extends Activity {
     private void pick(JSONArray a) {
         AlertDialog.Builder d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Wake a PC").setOnCancelListener(x -> finish());
         if (a.length() == 0) {
-            d.setMessage("No computer has a Wake button yet. In RaidPilot: Home network → Devices → the computer → Show a button that wakes it.")
+            Ui.closable(d.setMessage("No computer has a Wake button yet. In RaidPilot: Home network → Devices → the computer → Show a button that wakes it.")
                     .setPositiveButton("Open Home network", (x, i) -> { startActivity(BrowseActivity.at(this, "#/homenet")); finish(); })
-                    .setNegativeButton("Close", (x, i) -> finish()).show();
+                    .setNegativeButton("Close", (x, i) -> finish()).show());
             return;
         }
         if (a.length() == 1) { wake(a.optJSONObject(0)); return; }
         String[] names = new String[a.length()];
         for (int i = 0; i < names.length; i++) names[i] = label(a.optJSONObject(i));
-        d.setItems(names, (x, i) -> wake(a.optJSONObject(i))).setNegativeButton("Cancel", (x, i) -> finish()).show();
+        Ui.closable(d.setItems(names, (x, i) -> wake(a.optJSONObject(i))).setNegativeButton("Cancel", (x, i) -> finish()).show());
     }
 
     static String label(JSONObject c) { return c.optString("name") + (c.optBoolean("here") ? "  ·  seems to be on" : ""); }

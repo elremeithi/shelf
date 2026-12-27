@@ -248,10 +248,10 @@ public class TimelineActivity extends Activity {
 
         if (TimelineStore.size(this) > 0) {
             Button del = Ui.button(this, "Delete points not sent yet", false);
-            del.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+            del.setOnClickListener(v -> Ui.closable(new android.app.AlertDialog.Builder(this)
                     .setMessage("Delete the " + TimelineStore.size(this) + " points on this phone that haven't reached the hub?")
                     .setPositiveButton("Delete", (d, w) -> { TimelineStore.clear(this); draw(); })
-                    .setNegativeButton("Cancel", null).show());
+                    .setNegativeButton("Cancel", null).show()));
             Ui.add(page, del, 16);
         }
     }
