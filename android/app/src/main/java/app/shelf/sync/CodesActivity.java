@@ -96,6 +96,7 @@ public class CodesActivity extends Activity {
             Ui.add(page, in, 8);
         }
         SharedPreferences sp = Codes.sp(this);
+        toggle(sp, "pop", true, "Show the code in the middle of the screen", "While you use other apps, with Copy and Dismiss. Inside RaidPilot codes show as before. A tap beside it or a swipe sends it away too." + (CodePop.on(this) && !ClipWatch.overlayAllowed(this) ? " Needs \"Display over other apps\", which Shizuku allows by itself." : ""));
         toggle(sp, "say", Build.VERSION.SDK_INT < 33, "Say that it was copied", "A short line at the bottom of the screen" + (Build.VERSION.SDK_INT >= 33 ? ", next to what Android shows by itself." : "."));
         toggle(sp, "show", false, "Show a notification with the code", "The code in large, with a button to copy it again. It goes away after 5 minutes.");
         toggle(sp, "dismiss", false, "Remove the message's own notification", "The message itself stays in its app.");
@@ -298,6 +299,10 @@ public class CodesActivity extends Activity {
             sp.edit().putBoolean(key, on).apply();
             if (key.equals("show") && on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+            if (key.equals("pop") && on && !ClipWatch.overlayAllowed(this)) {
+                if (ClipWatch.shizukuAllowed()) Ui.IO.execute(() -> { ClipWatch.grantOverlay(this); runOnUiThread(this::draw); });
+                else startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + getPackageName())));
+            }
             if (key.equals("sendCodes") || key.equals("copyCodesHere")) { Codes.check(this); draw(); }
         });
         row.addView(sw);

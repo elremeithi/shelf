@@ -276,6 +276,17 @@ public class ShelfClient {
                                Source src, Progress progress, Cancel cancel) throws IOException {
         String id = uploadId(dir + "/" + name, size, mtime, sha256);
         String q = "/api/sync/upload?p=" + enc(dir) + "&name=" + enc(name) + "&id=" + id;
+        if (!noPieces) try {
+            Transfer.Answer a = pieces(progress, cancel).send("PUT", q + "&offset=0&final=1&size=" + size + "&mtime=" + mtime + "&sha256=" + sha256 + "&mode=" + mode,
+                    "application/octet-stream", size, id, src::open);
+            JSONObject j = a.json();
+            if (a.code >= 400) throw new ApiException(a.code, j.optString("error", "HTTP " + a.code));
+            return stored(j, sha256);
+        } catch (Transfer.Unknown e) {
+            noPieces = true; // a Shelf from before 1.7
+        } catch (Transfer.Refused e) {
+            throw refused(e);
+        }
         long offset = get(q).optLong("offset");
         if (offset > size) offset = 0;
         int failures = 0;
@@ -289,13 +300,7 @@ public class ShelfClient {
                 final long start = offset;
                 JSONObject j = authed(() -> sendChunk(url, src, start, len, size, progress));
                 if (last) {
-                    UploadResult r = new UploadResult();
-                    r.path = j.optString("path");
-                    r.sha256 = j.optString("sha256");
-                    r.size = j.optLong("size");
-                    r.duplicate = j.optBoolean("duplicate");
-                    if (!sha256.equalsIgnoreCase(r.sha256)) throw new IOException("Server stored different content than was sent");
-                    return r;
+                    return stored(j, sha256);
                 }
                 offset = j.optLong("offset", offset + len);
                 failures = 0;
@@ -313,6 +318,28 @@ public class ShelfClient {
                 offset = get(q).optLong("offset");
             }
         }
+    }
+
+    private static UploadResult stored(JSONObject j, String sha256) throws IOException {
+        UploadResult r = new UploadResult();
+        r.path = j.optString("path");
+        r.sha256 = j.optString("sha256");
+        r.size = j.optLong("size");
+        r.duplicate = j.optBoolean("duplicate");
+        if (!sha256.equalsIgnoreCase(r.sha256)) throw new IOException("Server stored different content than was sent");
+        return r;
+    }
+
+    private volatile boolean noPieces; // the server is from before it took files in pieces
+
+    /** Sends and fetches files in small checked pieces (Transfer). */
+    private Transfer pieces(Progress progress, Cancel cancel) {
+        return new Transfer((method, path) -> open(method, base + path), user == null || user.isEmpty() ? null : this::login, cancel,
+                progress == null ? null : progress::onBytes);
+    }
+
+    private static IOException refused(Transfer.Refused e) {
+        return e.code == 0 ? new IOException(e.getMessage()) : new ApiException(e.code, e.getMessage());
     }
 
     private JSONObject sendChunk(String url, Source src, long offset, long len, long total, Progress progress) throws IOException {
@@ -354,11 +381,20 @@ public class ShelfClient {
 
     /**
      * Downloads a server file into out, starting at offset, as a series of
-     * 16 MB range requests. No request runs long enough to be cut by a proxy
+     * small checked pieces, or from an older server as a series of 16 MB range requests. No request runs long enough to be cut by a proxy
      * such as Cloudflare, and a dropped connection only repeats the missing
      * bytes. Stops if the file changes on the server meanwhile.
      */
     public void download(String path, long offset, long size, OutputStream out, Progress progress, Cancel cancel) throws IOException {
+        if (offset >= size) return;
+        if (!noPieces) try {
+            pieces(progress, cancel).fetch(fileUrl(path).substring(base.length()), offset, size, out);
+            return;
+        } catch (Transfer.Unknown e) {
+            noPieces = true;
+        } catch (Transfer.Refused e) {
+            throw refused(e);
+        }
         long done = offset;
         String validator = null;
         int failures = 0;

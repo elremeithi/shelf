@@ -112,10 +112,10 @@ public class AlertsTest {
 
     @Test
     public void papersAndNotes() throws Exception {
-        assertTrue(ClipClient.of(c).addDocument("Bill 1.pdf", new ByteArrayInputStream(new byte[]{1, 2}), 2, "application/pdf"));
+        assertTrue(ClipClient.of(c).addDocument("Bill 1.pdf", Transfer.of(new byte[]{1, 2}), 2, "application/pdf"));
         assertTrue(hub.got.get(0), hub.got.get(0).startsWith("/api/documents?name=Bill+1.pdf "));
         hub.says.put("/api/documents?name=b.pdf", "{\"ok\":true,\"had\":true}");
-        assertFalse(ClipClient.of(c).addDocument("b.pdf", new ByteArrayInputStream(new byte[]{1}), 1, "application/pdf"));
+        assertFalse(ClipClient.of(c).addDocument("b.pdf", Transfer.of(new byte[]{1}), 1, "application/pdf"));
         ClipClient.of(c).shareNote(null, "https://example.com", true);
         assertEquals("https://example.com", hub.said(2).getString("text"));
         assertTrue(hub.said(2).getBoolean("add"));

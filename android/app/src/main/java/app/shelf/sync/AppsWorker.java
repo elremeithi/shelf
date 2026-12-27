@@ -160,6 +160,8 @@ public class AppsWorker extends Worker {
         long sent = 0;
         for (PhoneApps.Part p : a.parts) {
             long n = at == null ? 0 : at.optLong(p.name);
+            long base = before + sent;
+            if (n == 0 && hub.phoneAppsFile(id, p, d -> { live.done = base + d; show(); }, this::isStopped)) n = p.size;
             int tries = 0;
             byte[] buf = new byte[(int) Math.min(piece, Math.max(1, p.size))];
             try (RandomAccessFile f = new RandomAccessFile(p.path, "r")) {
@@ -246,6 +248,7 @@ public class AppsWorker extends Worker {
                     show();
                 });
                 if (sum.equals(p.sha256) && to.length() == p.size) return;
+                if (!to.delete()) throw new ClipClient.Refused(0, "the file didn't arrive as it was sent");
                 throw new IOException("the file didn't arrive as it was sent");
             } catch (ClipClient.SignedOut | ClipClient.Refused e) {
                 throw e;

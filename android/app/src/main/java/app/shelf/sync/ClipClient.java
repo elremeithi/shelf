@@ -228,7 +228,7 @@ final class ClipClient {
     }
 
     /** Adds a paper to Documents; false when it was there already. */
-    boolean addDocument(String name, InputStream in, long size, String type) throws IOException {
+    boolean addDocument(String name, Transfer.Source in, long size, String type) throws IOException {
         return !newer(() -> upload("/api/documents?name=" + URLEncoder.encode(name, "UTF-8"), in, size, type)).optBoolean("had");
     }
 
@@ -246,7 +246,16 @@ final class ClipClient {
 
     /** Fetches a file of a place. */
     void placeFile(String place, String id, java.io.File to) throws IOException {
-        HttpURLConnection con = open(hub + "/api/places/" + URLEncoder.encode(place, "UTF-8") + "/files/" + URLEncoder.encode(id, "UTF-8"), "GET", token);
+        String at = "/api/places/" + URLEncoder.encode(place, "UTF-8") + "/files/" + URLEncoder.encode(id, "UTF-8");
+        if (pieces()) try (OutputStream o = new java.io.FileOutputStream(to)) {
+            pieces((done, all) -> { if (all > PlaceList.MOST) throw new IOException("the file is larger than it said"); }, null).fetch(at, 0, -1, o);
+            return;
+        } catch (Transfer.Unknown e) {
+            old();
+        } catch (Transfer.Refused e) {
+            throw refused(e);
+        }
+        HttpURLConnection con = open(hub + at, "GET", token);
         try {
             int st = con.getResponseCode();
             if (st == 401) throw new SignedOut();
@@ -294,8 +303,34 @@ final class ClipClient {
         }
     }
 
-    /** Fetches one file of an app; returns its SHA-256. */
+    /** Sends a whole file of an app in pieces; false when the hub is too old for it. */
+    boolean phoneAppsFile(String id, PhoneApps.Part p, PhoneApps.Sent sent, ShelfClient.Cancel cancel) throws IOException {
+        if (!pieces()) return false;
+        try {
+            said(pieces((done, all) -> sent.at(done), cancel).send("PUT", "/api/phoneapps/uploads/" + id + "?part=" + URLEncoder.encode(p.name, "UTF-8") + "&at=0",
+                    "application/octet-stream", p.size, "app|" + p.sha256, () -> new java.io.FileInputStream(p.path)));
+            return true;
+        } catch (Transfer.Unknown e) {
+            old();
+            return false;
+        } catch (Transfer.Refused e) {
+            throw refused(e);
+        }
+    }
+
+    /** Fetches one file of an app; returns its SHA-256. What's there of it from before is kept. */
     String phoneAppsFetch(String id, int part, java.io.File to, long size, PhoneApps.Sent sent) throws IOException {
+        if (pieces()) try {
+            long have = to.length() > size ? 0 : to.length();
+            try (OutputStream o = new java.io.FileOutputStream(to, have > 0)) {
+                if (have < size) pieces((done, all) -> sent.at(done), null).fetch("/api/phoneapps/apps/" + id + "/parts/" + part, have, size, o);
+            }
+            return ShelfClient.sha256(new java.io.FileInputStream(to), null);
+        } catch (Transfer.Unknown e) {
+            old();
+        } catch (Transfer.Refused e) {
+            throw refused(e);
+        }
         HttpURLConnection con = open(hub + "/api/phoneapps/apps/" + id + "/parts/" + part, "GET", token);
         try {
             int st = con.getResponseCode();
@@ -355,7 +390,7 @@ final class ClipClient {
     }
 
     /** Saves a file into a Shelf folder; returns the name it was saved as. */
-    String saveToShelf(String dir, String name, InputStream in, long size, String type) throws IOException {
+    String saveToShelf(String dir, String name, Transfer.Source in, long size, String type) throws IOException {
         return upload("/api/share/shelf?dir=" + URLEncoder.encode(dir, "UTF-8") + "&name=" + URLEncoder.encode(name, "UTF-8"), in, size, type).optString("name", name);
     }
 
@@ -367,11 +402,55 @@ final class ClipClient {
         }
     }
 
-    void flowchatFile(String name, InputStream in, long size, String type) throws IOException {
+    void flowchatFile(String name, Transfer.Source in, long size, String type) throws IOException {
         upload("/api/share/flowchat?name=" + URLEncoder.encode(name, "UTF-8"), in, size, type);
     }
 
-    /** Streams a (possibly big) file, so it never has to fit in memory. */
+    private static volatile long oldUntil; // the hub is from before it took files in pieces; asked again later, it may be updated
+    private static boolean pieces() { return System.currentTimeMillis() > oldUntil; }
+    private static void old() { oldUntil = System.currentTimeMillis() + 10 * 60_000; }
+
+    /** Sends and fetches files in small checked pieces, several at once, that go on where they broke off (Transfer). */
+    private Transfer pieces(Transfer.Seen seen, ShelfClient.Cancel cancel) {
+        return new Transfer((method, path) -> open(hub + path, method, token), null, cancel, seen);
+    }
+
+    private static IOException refused(Transfer.Refused e) {
+        return e.code == 401 ? new SignedOut() : e.code == 0 ? new IOException(e.getMessage()) : new Refused(e.code, e.getMessage());
+    }
+
+    private static JSONObject said(Transfer.Answer a) throws IOException {
+        if (a.code == 401) throw new SignedOut();
+        if (a.code < 200 || a.code > 299) throw new Refused(a.code, a.json().optString("error", "The hub answered HTTP " + a.code));
+        return a.json();
+    }
+
+    /** Sends a (possibly big) file, which never has to fit in memory. */
+    private JSONObject upload(String path, Transfer.Source src, long size, String type) throws IOException {
+        if (pieces() && size >= 0) try {
+            return said(pieces(null, null).send("POST", path, type == null || type.isEmpty() ? "application/octet-stream" : type, size, print(path, size, src), src));
+        } catch (Transfer.Unknown e) {
+            old();
+        } catch (Transfer.Refused e) {
+            throw refused(e);
+        }
+        try (InputStream in = src.open()) {
+            if (in == null) throw new IOException("can't open the file");
+            return upload(path, in, size, type);
+        }
+    }
+
+    /** What tells a file from another with the same name and size: its beginning. */
+    private static String print(String path, long size, Transfer.Source src) throws IOException {
+        java.security.MessageDigest h = Transfer.sha();
+        try (InputStream in = src.open()) {
+            if (in == null) throw new IOException("can't open the file");
+            byte[] b = new byte[64 << 10];
+            for (int k, n = 0; n < 1 << 20 && (k = in.read(b)) > 0; n += k) h.update(b, 0, k);
+        }
+        return path + "|" + size + "|" + ShelfClient.hex(h.digest());
+    }
+
     private JSONObject upload(String path, InputStream in, long size, String type) throws IOException {
         HttpURLConnection con = open(hub + path, "POST", token);
         con.setReadTimeout(30 * 60_000);

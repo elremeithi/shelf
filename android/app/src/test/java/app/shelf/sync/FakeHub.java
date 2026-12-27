@@ -54,6 +54,10 @@ final class FakeHub implements Closeable {
         Matcher len = Pattern.compile("(?i)content-length: *(\\d+)").matcher(h);
         for (int left = len.find() ? Integer.parseInt(len.group(1)) : 0, b; left > 0 && (b = in.read()) >= 0; left--) body.write(b);
         String path = h.split(" ")[1];
+        if (path.startsWith("/api/pieces")) { // like a hub from before it took files in pieces
+            s.getOutputStream().write("HTTP/1.1 404 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            return;
+        }
         got.add(path + " " + body.toString("UTF-8"));
         byte[] out = (status != 200 ? "{\"error\":\"no\"}" : says.getOrDefault(path, "{\"ok\":true}")).getBytes(StandardCharsets.UTF_8);
         s.getOutputStream().write(("HTTP/1.1 " + status + " X\r\nContent-Type: application/json\r\nContent-Length: " + out.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));

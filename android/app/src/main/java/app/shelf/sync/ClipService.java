@@ -241,6 +241,7 @@ public class ClipService extends Service {
                     .setAutoCancel(true)
                     .addAction(new Notification.Action.Builder(null, "Copy code", ClipActions.copy(this, id, code, true)).build());
             post(CH_CODES, notifyId(id), b.build());
+            CodePop.show(this, code, from, it.optString("text"), ClipClient.autoCopyCodes(this) && ClipClient.receive(this), notifyId(id));
             return;
         }
         if ("image".equals(kind)) {

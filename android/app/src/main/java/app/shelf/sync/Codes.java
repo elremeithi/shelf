@@ -134,6 +134,7 @@ final class Codes {
                 ClipService.setClip(app, code, true);
                 if (say(app)) Toast.makeText(app, "Code " + ClipService.spaced(code) + " copied", Toast.LENGTH_SHORT).show();
                 if (show(app)) notifyCode(app, code, name, sender);
+                CodePop.show(app, code, sender.isEmpty() ? name : sender, "", true, show(app) ? ID_CODE : 0);
             } catch (Exception e) {
                 Log.w(ClipService.TAG, "copying a code: " + e);
             }
@@ -200,6 +201,7 @@ final class Codes {
         }
         if (!seesNotifications(c)) ClipWatch.shell("cmd", "notification", "allow_listener", listener(c));
         if (!seesTexts(c)) ClipWatch.shell("pm", "grant", me, Manifest.permission.RECEIVE_SMS);
+        if (CodePop.on(c)) ClipWatch.grantOverlay(c);
         for (int i = 0; i < 20 && !ready(c); i++) Thread.sleep(150); // Android writes it down a moment later
         if (ready(c)) works(c);
     }

@@ -14,7 +14,10 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
-import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -95,8 +98,45 @@ public class ClipSendActivity extends Activity {
         if (r != null) sType = r;
     }
 
+    /**
+     * The file, which is read from several places at once, and again after a break. One that comes from
+     * another app as a stream, or doesn't say its true size, is copied first.
+     */
+    private Transfer.Source source(Uri u) throws IOException {
+        try (android.os.ParcelFileDescriptor f = getContentResolver().openFileDescriptor(u, "r")) {
+            if (f != null && f.getStatSize() > 0) {
+                sSize = f.getStatSize();
+                return () -> {
+                    InputStream in = getContentResolver().openInputStream(u);
+                    if (in == null) throw new IOException("can't open the file");
+                    return in;
+                };
+            }
+        } catch (Exception e) { /* only as a stream */ }
+        File dir = new File(getCacheDir(), "send");
+        if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException("there's no room on this phone");
+        File[] l = dir.listFiles();
+        if (l != null) for (File x : l) if (System.currentTimeMillis() - x.lastModified() > 24 * 3600_000L) x.delete();
+        File f = File.createTempFile("send", null, dir);
+        copy = f;
+        try (InputStream in = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(f)) {
+            if (in == null) throw new IOException("can't open the file");
+            byte[] b = new byte[256 << 10];
+            for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+        }
+        sSize = f.length();
+        return () -> new FileInputStream(f);
+    }
+
+    private File copy; // of the file that's being sent, when it had to be copied
+
+    private void sent() {
+        if (copy != null) copy.delete();
+        copy = null;
+    }
+
     /** What sends the file that sName, sSize and sType tell about. */
-    private interface Send { void go(InputStream in) throws Exception; }
+    private interface Send { void go(Transfer.Source in) throws Exception; }
 
     /** Sends every shared file, one after the other; done says what to show. */
     private void each(Send s, Runnable done) {
@@ -107,14 +147,13 @@ public class ClipSendActivity extends Activity {
             int n = 0;
             for (Uri u : all) {
                 about(u);
-                try (InputStream in = getContentResolver().openInputStream(u)) {
-                    if (in == null) throw new IOException("can't open the file");
-                    s.go(in);
+                try {
+                    s.go(source(u));
                     n++;
                 } catch (Exception e) {
                     finishWith((all.size() == 1 ? "Not saved: " : n + " of " + all.size() + " saved. " + sName + ": ") + e.getMessage());
                     return;
-                }
+                } finally { sent(); }
             }
             done.run();
         });
@@ -360,18 +399,16 @@ public class ClipSendActivity extends Activity {
             try {
                 String saved;
                 if (sUri != null) {
-                    try (InputStream in = getContentResolver().openInputStream(sUri)) {
-                        if (in == null) throw new IOException("can't open the file");
-                        saved = ClipClient.of(this).saveToShelf(dir, sName == null ? "shared" : sName, in, sSize, sType);
-                    }
+                    Transfer.Source f = source(sUri);
+                    saved = ClipClient.of(this).saveToShelf(dir, sName == null ? "shared" : sName, f, sSize, sType);
                 } else {
                     byte[] b = sText.getBytes(StandardCharsets.UTF_8);
-                    saved = ClipClient.of(this).saveToShelf(dir, textName(), new ByteArrayInputStream(b), b.length, "text/plain");
+                    saved = ClipClient.of(this).saveToShelf(dir, textName(), Transfer.of(b), b.length, "text/plain");
                 }
                 finishWith("Saved in Shelf: " + (dir.isEmpty() ? "" : dir + "/") + saved);
             } catch (Exception e) {
                 finishWith("Not saved: " + e.getMessage());
-            }
+            } finally { sent(); }
         });
     }
 
@@ -379,15 +416,13 @@ public class ClipSendActivity extends Activity {
         Ui.IO.execute(() -> {
             try {
                 if (sUri != null) {
-                    try (InputStream in = getContentResolver().openInputStream(sUri)) {
-                        if (in == null) throw new IOException("can't open the file");
-                        ClipClient.of(this).flowchatFile(sName == null ? "file" : sName, in, sSize, sType);
-                    }
+                    Transfer.Source f = source(sUri);
+                    ClipClient.of(this).flowchatFile(sName == null ? "file" : sName, f, sSize, sType);
                 } else ClipClient.of(this).flowchatText(sText);
                 finishWith("Sent to Flowchat");
             } catch (Exception e) {
                 finishWith("Not sent: " + e.getMessage());
-            }
+            } finally { sent(); }
         });
     }
 
