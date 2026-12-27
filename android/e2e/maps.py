@@ -622,9 +622,11 @@ def trouble():
     text = sh(f"su root cat /data/data/{APP}/cache/trouble/phone-problem.txt", timeout=60)
     print(len(text), "characters\n" + text[:3000])
     print("sections:", [(p.split("\n", 1)[0], len(p)) for p in text.split("\n## ")[1:]])
-    assert f"({app})" in text and "sam@example.com" not in text and "<mail-1>" in text, "what's private"
+    assert f"({app})" in text and "sam@example.com" not in text and "<mail-1>" in text.split("## The log")[1], "what's private"
     print("the crash in it:", text.split("## Reports of crashes and freezes")[1][:2500])
-    assert re.search(rf"_app_crash {app}", text) and "ClockTest" in text and "versionName" in text, "the crash"
+    assert re.search(rf"_app_crash {app}", text), "the crash"
+    assert "ClockTest" in text, "the log"
+    assert "versionName=" in text and "granted=" in text, "the app"
     assert 5_000 < len(text) < 450_000, len(text)
     key("KEYCODE_HOME")
 

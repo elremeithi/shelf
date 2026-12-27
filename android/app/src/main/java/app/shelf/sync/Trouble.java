@@ -66,7 +66,7 @@ final class Trouble {
         l.add(new Part("Battery", "", "dumpsys battery", 30));
         if (!a.pkg.isEmpty()) {
             String p = a.pkg;
-            l.add(new Part("The app: version, permissions and state", "", "dumpsys package " + p + " | sed '/^Queries:/,$d;/^Hidden system packages:/,$d;/^Dexopt state:/,$d'", a.full ? 400 : 160));
+            l.add(new Part("The app: version, permissions and state", "", "dumpsys package " + p + " | sed '1,/^Packages:/d;/^Queries:/,$d;/^Hidden system packages:/,$d;/^Dexopt state:/,$d'", a.full ? 400 : 160));
             l.add(new Part("The app: why it ended, the last times", "reason and subreason say who stopped it", "dumpsys activity exit-info " + p, a.full ? 300 : 90));
             l.add(new Part("The app: what it may do in the background", "bucket 10 active, 20 working set, 30 frequent, 40 rare, 45 restricted", "echo \"standby bucket: $(am get-standby-bucket " + p + ")\"; echo \"outside of Doze's limits: $(dumpsys deviceidle whitelist | grep -c ',\\?" + p + ",')\"; appops get " + p, 90));
             l.add(new Part("The app: its memory", "", "dumpsys meminfo " + p + " | head -n 45", 45));
