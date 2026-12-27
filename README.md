@@ -95,7 +95,7 @@ It needs Shizuku and a RaidPilot from the end of December 2026 or newer. It only
 
 ### Troubleshooter
 
-Something on the phone doesn't work? Menu → **Troubleshooter**: say what's wrong, choose the app and the time, and press **Make the file**. It reads the phone's own logs with Shizuku, keeps what belongs to the problem, and makes one text file with an explanation at the start, written for Claude or ChatGPT. **Give it to Claude, ChatGPT…** hands it over, or save it.
+From version 3.0. Something on the phone doesn't work? Menu → **Troubleshooter**: say what's wrong, choose the app and the time, and press **Make the file**. It reads the phone's own logs with Shizuku, keeps what belongs to the problem, and makes one text file with an explanation at the start, written for Claude or ChatGPT. **Give it to Claude, ChatGPT…** hands it over, or save it.
 
 - **Recording works best.** Android throws old lines away, often within an hour. If you can make the problem happen, press **I can make it happen: record it**, do it, and come back.
 - **Everything, for Claude Code or Codex** makes a longer file. Leave it off for a chat.
