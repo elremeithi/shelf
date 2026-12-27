@@ -129,7 +129,7 @@ public class ClipSendActivity extends Activity {
                 if (x != null) name += "." + x;
             }
             if (!ClipClient.of(this).addDocument(name, in, sSize, sType)) had[0]++;
-        }, () -> finishWith(many.isEmpty() ? had[0] > 0 ? "It's in Documents already" : "Added to Documents" : (many.size() - had[0]) + " added to Documents" + (had[0] > 0 ? ", " + had[0] + " were there already" : "")));
+        }, () -> finishWith(many.isEmpty() ? had[0] > 0 ? "It's in Documents already" : "Added to Documents" : (many.size() - had[0]) + " added to Documents" + (had[0] > 0 ? ", " + had[0] + " already there" : "")));
     }
 
     private void toNotes(boolean add) {

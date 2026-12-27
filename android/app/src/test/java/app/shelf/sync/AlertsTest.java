@@ -122,6 +122,29 @@ public class AlertsTest {
     }
 
     @Test
+    public void severalFilesToDocuments() throws Exception {
+        hub.says.put("/api/share/targets", "{\"documents\":true,\"notes\":true,\"shelf\":true,\"flowchat\":true}");
+        ArrayList<Uri> l = new ArrayList<>();
+        for (String n : new String[]{"a.pdf", "b.pdf", "c.pdf"}) {
+            Uri u = Uri.parse("content://papers/" + n);
+            Shadows.shadowOf(c.getContentResolver()).registerInputStream(u, new ByteArrayInputStream(n.getBytes()));
+            l.add(u);
+        }
+        hub.says.put("/api/documents?name=b.pdf", "{\"ok\":true,\"had\":true}");
+        ClipSendActivity a = Robolectric.buildActivity(ClipSendActivity.class, new Intent(c, ClipSendActivity.class).setAction(Intent.ACTION_SEND_MULTIPLE).setType("application/pdf").putParcelableArrayListExtra(Intent.EXTRA_STREAM, l)).setup().get();
+        android.app.AlertDialog d = null;
+        for (int i = 0; i < 200 && d == null; i++) { Thread.sleep(20); Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); d = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog(); }
+        assertEquals("Share 3 files", Shadows.shadowOf(d).getTitle().toString());
+        CharSequence[] items = Shadows.shadowOf(d).getItems();
+        assertEquals("Flowchat takes one at a time", 2, items.length);
+        assertEquals("Documents: keep it with your papers", items[0].toString());
+        Shadows.shadowOf(d).clickOnItem(0);
+        for (int i = 0; i < 200 && !a.isFinishing(); i++) { Thread.sleep(20); Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); }
+        assertEquals("2 added to Documents, 1 already there", ShadowToast.getTextOfLatestToast());
+        assertTrue(hub.got.toString(), hub.got.toString().contains("/api/documents?name=a.pdf a.pdf") && hub.got.toString().contains("/api/documents?name=c.pdf c.pdf"));
+    }
+
+    @Test
     public void wakesTheOnlyOne() throws Exception {
         hub.says.put("/api/wake", "{\"computers\":[{\"id\":\"1c:69:7a:aa:bb:cc\",\"name\":\"Office PC\"}]}");
         hub.says.put("/api/wake/1c%3A69%3A7a%3Aaa%3Abb%3Acc", "{\"ok\":true,\"text\":\"The signal is on its way to Office PC.\"}");

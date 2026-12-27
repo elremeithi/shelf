@@ -955,11 +955,10 @@ def papers():
 
 
 def shared_paper():
-    """Pictures shared from the gallery go to Documents, one or several at once"""
+    """A picture shared from the gallery goes to Documents (several at once: AlertsTest, am can't send a list)"""
     hub("PUT", "/api/documents/settings", {"folder": "Documents"}, phone.web)
-    for i, n in enumerate(("bill", "ticket")):
-        subprocess.run(["convert", "-size", f"{400 + i}x300", "xc:white", f"{SHOTS}/../{n}.png"], check=True)
-        adb("push", f"{SHOTS}/../{n}.png", f"/sdcard/Pictures/{n}.png")
+    subprocess.run(["convert", "-size", "400x300", "xc:white", f"{SHOTS}/../bill.png"], check=True)
+    adb("push", f"{SHOTS}/../bill.png", "/sdcard/Pictures/bill.png")
     sh("content call --uri content://media --method scan_volume --arg external_primary", check=False)
     time.sleep(3)
     rows = sh("content query --uri content://media/external/images/media --projection _id:_display_name", check=False)
@@ -972,9 +971,6 @@ def shared_paper():
     shot("share-a-paper")
     tap(wait("Documents: keep it with your papers"), 6)
     assert [d["path"].rsplit("/", 1)[-1] for d in papers()] == ["bill.png"], papers()
-    go(f"-a android.intent.action.SEND_MULTIPLE -d {at['ticket.png']} --eual android.intent.extra.STREAM {at['bill.png']},{at['ticket.png']}")
-    wait("Share 2 files")
-    key("KEYCODE_BACK", 2)
 
 
 def scans():
@@ -990,7 +986,7 @@ def scans():
     assert not there("Take a photo"), "no camera opened"
     tap(wait("Shutter|Take photo|Shutter button", ours=False), 6)
     tap(wait("Done|OK|Confirm", ours=False), 8)
-    wait("Is this the paper?", t=60)
+    wait(re.escape("Is this the paper?"), t=60)
     shot("scanned")
     key("KEYCODE_BACK", 2)
 
@@ -1033,7 +1029,7 @@ def alerts():
     time.sleep(2)
     shot("alert")
     tap(wait(re.escape(said[0]["title"]), ours=False), 8)
-    phone.expect_title("Backup & restore|Backup")
+    phone.expect_title("Backup & restore")
     menu("Alerts")
     wait(re.escape(said[0]["title"]))
     shot("alerts")
