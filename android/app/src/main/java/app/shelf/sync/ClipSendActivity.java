@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 
 /**
  * A see-through screen that sends something on and closes: Share → "RaidPilot" (to the clipboard
- * of your other devices, a Shelf folder, Flowchat or DialDeck), or the Quick Settings tile (whatever is on the
+ * of your other devices, Documents, Notes, a Shelf folder, Flowchat or DialDeck), or the Quick Settings tile (whatever is on the
  * clipboard; Android lets only the app in front read it, so it reads once it has the focus).
  */
 public class ClipSendActivity extends Activity {
@@ -46,7 +46,7 @@ public class ClipSendActivity extends Activity {
         quiet = in.getBooleanExtra(EXTRA_QUIET, false);
         // If the focus never comes (another window holds it), don't stay open.
         if (quiet) getWindow().getDecorView().postDelayed(() -> { if (!done) { done = true; finish(); } }, 3000);
-        if (Intent.ACTION_SEND.equals(in.getAction())) {
+        if (Intent.ACTION_SEND.equals(in.getAction()) || Intent.ACTION_SEND_MULTIPLE.equals(in.getAction())) {
             done = true;
             share(in);
         }
@@ -57,30 +57,87 @@ public class ClipSendActivity extends Activity {
     private String sType = "", sText, sSubject, sName;
     private Uri sUri;
     private long sSize = -1;
+    private List<Uri> many = new ArrayList<>(); // several files at once
 
     private void share(Intent in) {
         sType = in.getType() == null ? "" : in.getType();
-        sUri = in.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (Intent.ACTION_SEND_MULTIPLE.equals(in.getAction())) {
+            ArrayList<Uri> l = in.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (l != null) for (Uri u : l) if (u != null) many.add(u);
+            sUri = many.isEmpty() ? null : many.get(0);
+            if (many.size() < 2) many.clear();
+        } else sUri = in.getParcelableExtra(Intent.EXTRA_STREAM);
         CharSequence t = in.getCharSequenceExtra(Intent.EXTRA_TEXT);
         sText = t == null || t.toString().trim().isEmpty() ? null : t.toString();
         sSubject = in.getStringExtra(Intent.EXTRA_SUBJECT);
         if (sUri == null && sText == null) { finishWith("Nothing to share"); return; }
-        if (sUri != null) {
-            try (Cursor c = getContentResolver().query(sUri, new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
-                if (c != null && c.moveToFirst()) {
-                    sName = c.getString(0);
-                    if (!c.isNull(1)) sSize = c.getLong(1);
-                }
-            } catch (Exception ignored) { }
-            if (sName == null || sName.isEmpty()) sName = sUri.getLastPathSegment();
-            String r = getContentResolver().getType(sUri);
-            if (r != null) sType = r;
-        }
+        if (sUri != null) about(sUri);
         Ui.IO.execute(() -> {
             JSONObject tg = null;
             try { tg = ClipClient.of(this).shareTargets(); } catch (Exception ignored) { } // an older hub: offer them all
             JSONObject targets = tg;
             runOnUiThread(() -> chooser(targets));
+        });
+    }
+
+    /** The name, size and kind of a shared file. */
+    private void about(Uri u) {
+        sName = null;
+        sSize = -1;
+        try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                sName = c.getString(0);
+                if (!c.isNull(1)) sSize = c.getLong(1);
+            }
+        } catch (Exception ignored) { }
+        if (sName == null || sName.isEmpty()) sName = u.getLastPathSegment();
+        String r = getContentResolver().getType(u);
+        if (r != null) sType = r;
+    }
+
+    /** What sends the file that sName, sSize and sType tell about. */
+    private interface Send { void go(InputStream in) throws Exception; }
+
+    /** Sends every shared file, one after the other; done says what to show. */
+    private void each(Send s, Runnable done) {
+        List<Uri> all = many.isEmpty() ? java.util.Collections.singletonList(sUri) : many;
+        String note = many.isEmpty() ? "Sending…" : "Sending " + many.size() + " files…";
+        Toast.makeText(getApplicationContext(), note, Toast.LENGTH_SHORT).show();
+        Ui.IO.execute(() -> {
+            int n = 0;
+            for (Uri u : all) {
+                about(u);
+                try (InputStream in = getContentResolver().openInputStream(u)) {
+                    if (in == null) throw new IOException("can't open the file");
+                    s.go(in);
+                    n++;
+                } catch (Exception e) {
+                    finishWith((all.size() == 1 ? "Not saved: " : n + " of " + all.size() + " saved. " + sName + ": ") + e.getMessage());
+                    return;
+                }
+            }
+            done.run();
+        });
+    }
+
+    private void toDocuments() {
+        int[] had = {0};
+        each(in -> {
+            String name = sName == null ? "Paper" : sName;
+            if (!name.contains(".")) { // Documents goes by the ending
+                String x = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(sType);
+                if (x != null) name += "." + x;
+            }
+            if (!ClipClient.of(this).addDocument(name, in, sSize, sType)) had[0]++;
+        }, () -> finishWith(many.isEmpty() ? had[0] > 0 ? "It's in Documents already" : "Added to Documents" : (many.size() - had[0]) + " added to Documents" + (had[0] > 0 ? ", " + had[0] + " were there already" : "")));
+    }
+
+    private void toNotes(boolean add) {
+        Ui.IO.execute(() -> {
+            try {
+                ClipClient.of(this).shareNote(sSubject, sText, add);
+                finishWith(add ? "Added to the note Shared" : "Saved as a new note");
+            } catch (Exception e) { finishWith("Not saved: " + e.getMessage()); }
         });
     }
 
@@ -93,7 +150,7 @@ public class ClipSendActivity extends Activity {
     private void chooser(JSONObject targets) {
         List<String> labels = new ArrayList<>();
         List<Runnable> acts = new ArrayList<>();
-        boolean image = sUri != null && sType.startsWith("image/");
+        boolean image = many.isEmpty() && sUri != null && sType.startsWith("image/");
         MapPlaces.Place place = sUri == null ? MapPlaces.shared(sText, sSubject) : null;
         if (place != null || sUri == null && MapPlaces.link(sText) != null) {
             labels.add("Places: add it to the list");
@@ -103,7 +160,7 @@ public class ClipSendActivity extends Activity {
             labels.add("Timeline: use this name for the place");
             acts.add(() -> toTimeline(place));
         }
-        if (sUri != null && MapPlaces.isFile(sName)) {
+        if (sUri != null && many.isEmpty() && MapPlaces.isFile(sName)) {
             labels.add("Timeline: use the names of its places");
             acts.add(this::fileToTimeline);
         }
@@ -111,11 +168,21 @@ public class ClipSendActivity extends Activity {
             labels.add(image ? "Clipboard: copy the picture to my other devices" : "Clipboard: copy to my other devices");
             acts.add(() -> { if (image) sendImage(sUri, "share"); else sendText(sText, "share"); });
         }
+        if (sUri != null && targets != null && targets.optBoolean("documents")) {
+            labels.add("Documents: keep it with your papers");
+            acts.add(this::toDocuments);
+        }
+        if (sUri == null && targets != null && targets.optBoolean("notes")) {
+            labels.add("Notes: a new note");
+            acts.add(() -> toNotes(false));
+            labels.add("Notes: add to the note Shared");
+            acts.add(() -> toNotes(true));
+        }
         if (targets == null || targets.optBoolean("shelf")) {
             labels.add("Shelf: save into a folder…");
             acts.add(() -> pickFolder(""));
         }
-        if (targets == null || targets.optBoolean("flowchat")) {
+        if (many.isEmpty() && (targets == null || targets.optBoolean("flowchat"))) {
             labels.add("Flowchat: send to the chat");
             acts.add(this::toFlowchat);
         }
@@ -131,7 +198,7 @@ public class ClipSendActivity extends Activity {
             });
         }
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(sUri != null ? "Share " + (sName == null ? "the file" : sName) : "Share to RaidPilot")
+                .setTitle(!many.isEmpty() ? "Share " + many.size() + " files" : sUri != null ? "Share " + (sName == null ? "the file" : sName) : "Share to RaidPilot")
                 .setItems(labels.toArray(new String[0]), (d, i) -> acts.get(i).run())
                 .setNegativeButton("Cancel", (d, i) -> finish())
                 .setOnCancelListener(d -> finish())
@@ -284,6 +351,10 @@ public class ClipSendActivity extends Activity {
     }
 
     private void toShelf(String dir) {
+        if (!many.isEmpty()) {
+            each(in -> ClipClient.of(this).saveToShelf(dir, sName == null ? "shared" : sName, in, sSize, sType), () -> finishWith(many.size() + " files saved in Shelf" + (dir.isEmpty() ? "" : ": " + dir)));
+            return;
+        }
         Toast.makeText(getApplicationContext(), "Saving into Shelf…", Toast.LENGTH_SHORT).show();
         Ui.IO.execute(() -> {
             try {

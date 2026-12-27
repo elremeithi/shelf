@@ -148,6 +148,12 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 
 - Pick the apps the phone must not put to sleep, such as your mail app. RaidPilot takes them out of battery saving and puts them back in when you untick them. It looks again now and then, because some phones undo it.
 
+**Alerts from RaidPilot** (menu → **Alerts**, from version 3.0): what RaidPilot tells Unraid also shows on the phone, such as a power cut, a backup that failed or a device nobody knows. They arrive at once while clipboard sync is on, else within a quarter of an hour. There's a switch for all of them and one for the small ones.
+
+**Wake a PC** (from version 3.0): in the menu, as a Quick Settings tile and as a shortcut. It wakes the computers that have a **Wake** button in RaidPilot's Home network.
+
+**Share → RaidPilot** also offers, from version 3.0, **Documents** for one or more files, and **Notes** for a text or link: a new note, or more in the note named Shared. **Scan a paper** is a shortcut to the scanner of Documents, and pages that ask for a picture now offer the camera too.
+
 **Keep the hotspot connected** (menu → **Keep apps awake** → **Keep the iPhone's hotspot connected**, from version 2.9, needs Shizuku and Android 11 or later):
 
 - For a phone that gets its internet from another one. When the connection drops, RaidPilot tries again at once, twice more in the first minute, and then as often as you choose, from every minute to every 24 hours. It can run until you switch it off, or for 1 to 24 hours.

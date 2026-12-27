@@ -8,7 +8,7 @@ Vela Maps changes often, and the way its drives are fetched (VelaTrips.java) res
 has for its own developers. This drives a short way in it and looks whether the hub gets the name
 of where it went. phone.py says how the hub and the phone are set up.
 """
-import functools, json, re, sys, time, urllib.request
+import functools, json, re, subprocess, sys, time, urllib.request
 
 APK, VELA, SHIZUKU, SHOTS, PART = sys.argv[1:6]
 sys.argv = [sys.argv[0], APK, APK, APK, SHOTS]
@@ -936,13 +936,116 @@ def notes():
     shot("notes-list")
 
 
+def shared_notes():
+    """A text shared from another app becomes a note, and the next one goes into the note named Shared"""
+    def share(text, choice, *more):
+        sh(f"am start -a android.intent.action.SEND -t text/plain -n {APP}/.ClipSendActivity --es android.intent.extra.TEXT '{text}' " + " ".join(more))
+        tap(wait(choice), 5)
+    share("https://example.com/soup", "Notes: a new note", "--es android.intent.extra.SUBJECT 'Lentil soup'")
+    share("remember the milk", "Notes: add to the note Shared")
+    share("and the bread", "Notes: add to the note Shared")
+    note = lambda p: hub("GET", "/app/flowchat/api/notefiles/note?p=" + p, cookie=phone.web)[0]["body"]
+    print(repr(note("Shared.md")))
+    assert note("Lentil%20soup.md") == "https://example.com/soup\n", note("Lentil%20soup.md")
+    assert re.search(r"remember the milk\n\n---\n\n\*\*[^*]+\*\*\n\nand the bread\n$", note("Shared.md")), note("Shared.md")
+
+
+def papers():
+    return hub("GET", "/api/documents", cookie=phone.web)[0]["documents"]
+
+
+def shared_paper():
+    """Pictures shared from the gallery go to Documents, one or several at once"""
+    hub("PUT", "/api/documents/settings", {"folder": "Documents"}, phone.web)
+    for i, n in enumerate(("bill", "ticket")):
+        subprocess.run(["convert", "-size", f"{400 + i}x300", "xc:white", f"{SHOTS}/../{n}.png"], check=True)
+        adb("push", f"{SHOTS}/../{n}.png", f"/sdcard/Pictures/{n}.png")
+    sh("content call --uri content://media --method scan_volume --arg external_primary", check=False)
+    time.sleep(3)
+    rows = sh("content query --uri content://media/external/images/media --projection _id:_display_name", check=False)
+    at = {m[2]: "content://media/external/images/media/" + m[1] for m in re.finditer(r"_id=(\d+), _display_name=(\S+)", rows)}
+    print(at)
+    # Android passes the right to read a file on for the shell, not for root
+    go = lambda what: sh(f"su 2000 am start --grant-read-uri-permission -t image/png -n {APP}/.ClipSendActivity {what}")
+    go(f"-a android.intent.action.SEND -d {at['bill.png']} --eu android.intent.extra.STREAM {at['bill.png']}")
+    wait("Documents: keep it with your papers")
+    shot("share-a-paper")
+    tap(wait("Documents: keep it with your papers"), 6)
+    assert [d["path"].rsplit("/", 1)[-1] for d in papers()] == ["bill.png"], papers()
+    go(f"-a android.intent.action.SEND_MULTIPLE -d {at['ticket.png']} --eual android.intent.extra.STREAM {at['bill.png']},{at['ticket.png']}")
+    wait("Share 2 files")
+    key("KEYCODE_BACK", 2)
+
+
+def scans():
+    """The shortcut opens the scanner, which takes the photo with the phone's camera"""
+    sh(f"am start -n {APP}/.DoActivity --es go do:scan")  # as the shortcut on the home screen does
+    tap(wait("Take a photo"), 6)
+    shot("camera")
+    for _ in range(4):  # the camera's own first questions
+        n = next((n for n in screen() if n.pkg != APP and phone.match(n, "While using the app|NEXT|Next|Allow|OK|Got it")), None)
+        if not n:
+            break
+        tap(n, 4)
+    assert not there("Take a photo"), "no camera opened"
+    tap(wait("Shutter|Take photo|Shutter button", ours=False), 6)
+    tap(wait("Done|OK|Confirm", ours=False), 8)
+    wait("Is this the paper?", t=60)
+    shot("scanned")
+    key("KEYCODE_BACK", 2)
+
+
+def wakes():
+    """Waking a computer: what to do when none has the button, and the choice when two have"""
+    menu("Wake a PC")
+    wait("Open Home network")
+    shot("wake-none")
+    tap(wait("Close"), 2)
+    for i, n in enumerate(("Office PC", "Media PC")):
+        hub("PUT", f"/api/homenet/devices/1c:69:7a:aa:bb:c{i}", {"add": True, "name": n}, phone.web)
+    menu("Wake a PC")
+    wait("Office PC")
+    shot("wake")
+    assert there("Media PC")
+    tap(wait("Office PC"), 4)
+    print("said:", sh("logcat -d -s Toast:* | tail -3", check=False))
+
+
+def alerts():
+    """A backup that fails says so on the phone within a moment, once; a tap opens the page"""
+    menu("Alerts")
+    wait("Show RaidPilot's alerts")
+    wait("Nothing yet.*|Title.*")
+    key("KEYCODE_BACK", 2)
+    key("KEYCODE_HOME", 1)
+    # the hub of this test keeps its backups in a place that can't be (maps-test.yml)
+    hub("PUT", "/api/backups/settings", {"nightly": True, "every": "daily", "at": time.strftime("%H:%M", time.gmtime()), "keep": 7}, phone.web)
+    end = time.time() + 100
+    while not (said := hub("GET", "/api/notices", cookie=phone.web)[0]["notices"]):
+        assert time.time() < end, "no notice"
+        time.sleep(1)
+    t = time.time()
+    while said[0]["title"] not in sh("dumpsys notification --noredact"):
+        assert time.time() < t + 20, f"{said[0]} isn't on the phone"
+        time.sleep(.5)
+    print(f"{said[0]} after {time.time() - t:.1f} s")
+    sh("cmd statusbar expand-notifications")
+    time.sleep(2)
+    shot("alert")
+    tap(wait(re.escape(said[0]["title"]), ours=False), 8)
+    phone.expect_title("Backup & restore|Backup")
+    menu("Alerts")
+    wait(re.escape(said[0]["title"]))
+    shot("alerts")
+
+
 phone.ready()
 hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
 PARTS = {  # two phones side by side: each takes a while
     "drives": (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed),
     "privacy": (installed, signed_in, shizuku_runs, privacy_check),
     "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, awake, savings, hotspot, wireguard, apps_out, apps_in),
-    "navigate": (installed, signed_in, list_comes, list_without_connection, list_from_the_page, list_from_a_map_app, notes),
+    "navigate": (installed, signed_in, list_comes, list_without_connection, list_from_the_page, list_from_a_map_app, notes, shared_notes, shared_paper, scans, wakes, alerts),
     "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, closely, which_place, vacation),
 }
 for f in PARTS[PART]:

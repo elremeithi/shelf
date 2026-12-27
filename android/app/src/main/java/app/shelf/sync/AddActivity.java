@@ -39,12 +39,23 @@ public class AddActivity extends Activity {
             if (!Hub.addresses(this).isEmpty() && Widgets.addresses(Hub.addresses(this), false).isEmpty()) // no https
                 Ui.add(page, Ui.text(this, "Your hub's address is a plain http one, so the Server and Pi-hole widgets ask for new figures only when you tap them or use this app. On a strange network, a widget asking by itself could give your sign-in away.", 13, R.color.dim, false), 10);
         }
+        if (!picking && android.os.Build.VERSION.SDK_INT >= 33) {
+            head(page, "Quick Settings", "Buttons in the panel you pull down from the top.");
+            row(page, R.drawable.ic_clip, Go.Kind.PHONE, "Send clipboard", null, () -> tile(ClipTile.class, "Send clipboard", R.drawable.ic_clip));
+            row(page, R.drawable.ic_wake, Go.Kind.PHONE, "Wake PC", null, () -> tile(WakeTile.class, "Wake PC", R.drawable.ic_wake));
+        }
         Go.Kind was = null;
         for (Go.Target t : Go.all(this)) {
             if (t.kind != was) head(page, t.kind == Go.Kind.APP ? picking ? "Apps" : "Shortcuts to the hub's apps" : t.kind == Go.Kind.PAGE ? "The hub's own pages" : "This phone", null);
             was = t.kind;
             row(page, t.icon, t.kind, t.name, null, () -> shortcut(t));
         }
+    }
+
+    @android.annotation.TargetApi(33)
+    private void tile(Class<?> k, String name, int icon) {
+        getSystemService(android.app.StatusBarManager.class).requestAddTileService(new ComponentName(this, k), name, android.graphics.drawable.Icon.createWithResource(this, icon), getMainExecutor(),
+                r -> { if (r == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) Toast.makeText(this, "It's there already", Toast.LENGTH_SHORT).show(); });
     }
 
     private void shortcut(Go.Target t) {

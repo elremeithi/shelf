@@ -173,7 +173,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
             </intent-filter>
-            <!-- any file: into a Shelf folder or Flowchat -->
+            <!-- several files: into Documents or a Shelf folder -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <!-- any file: into Documents, a Shelf folder or Flowchat -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -198,6 +204,19 @@
             android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".Away$Keep" android:exported="false" />
         <activity android:name=".PrivacyActivity" android:label="Privacy check" android:parentActivityName=".BrowseActivity" />
+        <activity android:name=".AlertsActivity" android:label="Alerts" android:parentActivityName=".BrowseActivity" />
+        <activity android:name=".WakeActivity" android:label="Wake a PC" android:exported="false" android:theme="@style/Invisible"
+            android:excludeFromRecents="true" android:taskAffinity="" />
+        <service
+            android:name=".WakeTile"
+            android:exported="true"
+            android:icon="@drawable/ic_wake"
+            android:label="Wake PC"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <activity android:name=".CodesActivity" android:label="One-time codes" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AppsActivity" android:label="Phone apps" android:parentActivityName=".BrowseActivity" />
         <activity android:name=".AwakeActivity" android:label="Keep apps awake" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />

@@ -190,14 +190,18 @@ public class FastmailActivity extends Activity {
         return h != null && "https".equals(u.getScheme()) && h.toLowerCase(Locale.ROOT).endsWith(".fastmailusercontent.com");
     }
 
+    private final WebPick pick = new WebPick(this);
+
+    @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) { super.onRequestPermissionsResult(req, p, r); if (req == WebPick.REQ) pick.allowed(); }
+
     private final class Chrome extends WebChromeClient {
         @Override
         public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
             if (files != null) files.onReceiveValue(null);
             files = cb;
-            try { startActivityForResult(Intent.createChooser(WebPick.ask(p), "Attach"), PICK); }
-            catch (Exception e) { files = null; return false; }
-            return true;
+            if (pick.open(p, "Attach", PICK)) return true;
+            files = null;
+            return false;
         }
 
         /** A link that wants a window: Fastmail's own page opens here, a download is one, the rest go to the browser. */
@@ -240,7 +244,7 @@ public class FastmailActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req != PICK || files == null) return;
-        files.onReceiveValue(WebPick.picked(this, res, data));
+        files.onReceiveValue(pick.picked(res, data));
         files = null;
     }
 }

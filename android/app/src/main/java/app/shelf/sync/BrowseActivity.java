@@ -90,6 +90,9 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     private ValueCallback<Uri[]> fileCallback;
 
     /** Opens the app at a section: a hub page (#/settings), an app (app:shelf) or a Shelf server (srv:2). */
+    /** A page of the hub, perhaps one below it: #/documents/scan. */
+    static final String PAGE = "#/[a-z]{1,30}(/[a-z0-9]{1,40})?";
+
     static Intent at(Context c, String key) {
         return new Intent(c, BrowseActivity.class).setAction(Intent.ACTION_VIEW).putExtra("go", key)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -373,7 +376,7 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
     }
 
     private boolean known(String key) {
-        if (key.startsWith("#/")) return !base.isEmpty() && key.matches("#/[a-z]{1,30}");
+        if (key.startsWith("#/")) return !base.isEmpty() && key.matches(PAGE);
         if (key.startsWith("app:")) return !base.isEmpty() && item(key) != null;
         if (key.startsWith("srv:")) { for (Prefs.Server s : Prefs.servers(this)) if (key.equals("srv:" + s.id)) return true; return false; }
         return webs.containsKey(key) || key.startsWith("win:") && kept.containsKey(key);
@@ -866,24 +869,26 @@ public class BrowseActivity extends Activity implements TvManager.Listener {
         if (w.window() && !w.loaded) ui.post(() -> drop(w)); // a new tab that was only a file
     }
 
+    private final WebPick pick = new WebPick(this);
+
     boolean choose(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams p) {
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         fileCallback = cb;
-        try { startActivityForResult(Intent.createChooser(WebPick.ask(p), "Upload to the hub"), PICK_FILES); }
-        catch (Exception e) { fileCallback = null; return false; }
-        return true;
+        if (pick.open(p, "Upload to the hub", PICK_FILES)) return true;
+        fileCallback = null;
+        return false;
     }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req != PICK_FILES || fileCallback == null) return;
-        fileCallback.onReceiveValue(WebPick.picked(this, res, data));
+        fileCallback.onReceiveValue(pick.picked(res, data));
         fileCallback = null;
     }
 
     @Override
-    public void onRequestPermissionsResult(int req, String[] p, int[] r) { if (req == WebAsks.REQ) asks.result(); }
+    public void onRequestPermissionsResult(int req, String[] p, int[] r) { if (req == WebAsks.REQ) asks.result(); else if (req == WebPick.REQ) pick.allowed(); }
 
     void fullscreen(View v, WebChromeClient.CustomViewCallback cb) {
         if (fullscreen != null) { cb.onCustomViewHidden(); return; }

@@ -189,6 +189,10 @@ public class ClipService extends Service {
                 state = "Connected";
                 if (d.has("relay")) Relay.setUrl(this, d.optString("relay"));
                 if (Unlocker.setUp(this)) Ui.IO.execute(this::fetchPrompts); // any that came while it was away
+                Ui.IO.execute(() -> Alerts.check(this));
+                break;
+            case "notice":
+                Ui.IO.execute(() -> Alerts.check(this));
                 break;
             case "approval":
                 showNew(new JSONArray().put(d));

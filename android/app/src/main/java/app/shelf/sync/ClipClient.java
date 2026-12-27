@@ -213,6 +213,33 @@ final class ClipClient {
 
     void placeAdd(JSONObject p) throws IOException { newer(() -> call("POST", "/api/places", p.toString().getBytes(StandardCharsets.UTF_8), "application/json")); }
 
+    // ---------- alerts, waking a computer, papers and notes ----------
+
+    JSONArray notices() throws IOException { return newer(() -> call("GET", "/api/notices", null, null)).optJSONArray("notices"); }
+
+    /** The computers with a Wake button: id, name, here. */
+    JSONArray wakeable() throws IOException {
+        JSONArray a = newer(() -> call("GET", "/api/wake", null, null)).optJSONArray("computers");
+        return a == null ? new JSONArray() : a;
+    }
+
+    String wake(String id) throws IOException {
+        return newer(() -> call("POST", "/api/wake/" + URLEncoder.encode(id, "UTF-8"), "{}".getBytes(StandardCharsets.UTF_8), "application/json")).optString("text", "The signal is on its way.");
+    }
+
+    /** Adds a paper to Documents; false when it was there already. */
+    boolean addDocument(String name, InputStream in, long size, String type) throws IOException {
+        return !newer(() -> upload("/api/documents?name=" + URLEncoder.encode(name, "UTF-8"), in, size, type)).optBoolean("had");
+    }
+
+    /** A note of its own, or more in the one named Shared. */
+    void shareNote(String title, String text, boolean add) throws IOException {
+        byte[] b;
+        try { b = new JSONObject().put("title", title == null ? "" : title).put("text", text).put("add", add).toString().getBytes(StandardCharsets.UTF_8); }
+        catch (org.json.JSONException e) { throw new IOException(e); }
+        newer(() -> call("POST", "/api/share/notes", b, "application/json"));
+    }
+
     private static byte[] bytes(String key, String value) {
         try { return new JSONObject().put(key, value).toString().getBytes(StandardCharsets.UTF_8); } catch (org.json.JSONException e) { throw new IllegalStateException(e); }
     }
@@ -359,7 +386,7 @@ final class ClipClient {
             int st = con.getResponseCode();
             if (st == 401) throw new SignedOut();
             JSONObject out = json(con, st);
-            if (st < 200 || st > 299) throw new IOException(out.optString("error", "The hub answered HTTP " + st));
+            if (st < 200 || st > 299) throw new Refused(st, out.optString("error", "The hub answered HTTP " + st));
             return out;
         } finally {
             con.disconnect();
@@ -388,7 +415,7 @@ final class ClipClient {
             int st = con.getResponseCode();
             if (st == 401) throw new SignedOut();
             JSONObject out = json(con, st);
-            if (st != 200) throw new Refused(st, out.optString("error", "The hub answered HTTP " + st));
+            if (st != 200 && st != 201) throw new Refused(st, out.optString("error", "The hub answered HTTP " + st));
             return out;
         } finally {
             con.disconnect();
