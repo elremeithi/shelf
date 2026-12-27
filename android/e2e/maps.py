@@ -665,7 +665,7 @@ def malware():
     sh("content call --uri content://media --method scan_volume --arg external_primary", check=False)
     time.sleep(5)
     row = re.search(r"_id=(\d+), _display_name=flashlight.apk", sh("content query --uri content://media/external/file --projection _id:_display_name", check=False))
-    sh(f"am start -n {APP}/.MalwareActivity -a android.intent.action.VIEW -t application/vnd.android.package-archive -d content://media/external/file/{row[1]} --grant-read-uri-permission")
+    sh(f"su 2000 am start -n {APP}/.MalwareActivity -a android.intent.action.VIEW -t application/vnd.android.package-archive -d content://media/external/file/{row[1]} --grant-read-uri-permission")
     wait("Don't install it", t=60)
     shot("malware-file")
     # off: everything goes
