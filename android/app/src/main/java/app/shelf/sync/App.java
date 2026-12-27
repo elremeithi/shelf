@@ -22,5 +22,5 @@ public class App extends Application implements Application.ActivityLifecycleCal
     @Override public void onActivityStarted(Activity a) { }
     @Override public void onActivityStopped(Activity a) { }
     @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-    @Override public void onActivityDestroyed(Activity a) { }
+    @Override public void onActivityDestroyed(Activity a) { if (front == a) front = null; }
 }
