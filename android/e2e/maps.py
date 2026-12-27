@@ -735,7 +735,14 @@ def wireguard():
     until(False, "WG Tunnel didn't stop it")
     until(True, "the tunnel didn't come back")
     print("came back by itself, while the phone slept")
-    sh("dumpsys deviceidle unforce; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+    sh("dumpsys deviceidle unforce")
+    for _ in range(6):  # awake first, then the lock screen goes
+        key("KEYCODE_WAKEUP", 3)
+        sh("wm dismiss-keyguard", check=False)
+        time.sleep(3)
+        if there("Keep it on"):
+            break
+    shot("wg-awake")
     time.sleep(8)
     # nobody answers at the other end
     sh("logcat -c")
