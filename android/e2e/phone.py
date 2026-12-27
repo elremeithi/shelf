@@ -126,6 +126,9 @@ def scroll_to(what, tries=8, of=lambda nodes: nodes):
         return next((n for n in of(screen()) if match(n, what) and n.box[3] - n.box[1] > 8), None)
 
     w, h = size()
+    mid = w // 2
+    if of is in_menu:  # on a tablet the menu ends before the middle, and a swipe beside it closes it
+        mid = next(((n.box[0] + n.box[2]) // 2 for n in in_menu(screen()) if n.box[2] - n.box[0] > 100), mid)
     low = None
     for _ in range(tries):
         n = seen()
@@ -137,7 +140,7 @@ def scroll_to(what, tries=8, of=lambda nodes: nodes):
                     return n
                 low = n.box
                 break
-        sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 900")
+        sh(f"input swipe {mid} {h * 7 // 10} {mid} {h * 4 // 10} 900")
         time.sleep(1)
     raise RuntimeError(f"{what!r} isn't there, also further down")
 
