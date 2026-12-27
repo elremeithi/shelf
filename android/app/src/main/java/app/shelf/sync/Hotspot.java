@@ -250,7 +250,7 @@ final class Hotspot {
             String k = find(known.keySet(), s);
             if (k == null) { strange = s; continue; }
             if (waits(p, names, 0)) break; // Android was quicker
-            Log.i(TAG, "join: " + p.join(known.get(k)));
+            p.join(known.get(k));
             if (waits(p, names, 6)) return new Result(End.CONNECTED, s);
             stuck = s;
         }
@@ -290,7 +290,9 @@ final class Hotspot {
             @Override public String run(String cmd) throws Exception { return Awake.shell(cmd); }
             @Override public void sleep(long ms) { SystemClock.sleep(ms); }
             @Override public String join(int id) throws Exception {
-                return Awake.shell("CLASSPATH='" + c.getPackageCodePath() + "' app_process /system/bin " + WifiJoin.class.getName() + " " + id).trim();
+                String said = Awake.shell("CLASSPATH='" + c.getPackageCodePath() + "' app_process /system/bin " + WifiJoin.class.getName() + " " + id).trim();
+                Log.i(TAG, "join: " + said);
+                return said;
             }
         };
     }

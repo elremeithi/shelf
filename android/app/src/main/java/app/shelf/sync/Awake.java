@@ -146,10 +146,17 @@ final class Awake {
         Keeper.plan(c);
     }
 
+    /** RaidPilot itself is out of battery saving too, or the phone would put off looking after the others. */
+    static void spare(Context c) throws Exception {
+        if (ClipWatch.shizukuAllowed() && !c.getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(c.getPackageName()))
+            shell("dumpsys deviceidle whitelist +" + c.getPackageName());
+    }
+
     /** Looks at every chosen app and wakes the ones Android would put to sleep. Returns how many that were. */
     static int check(Context c) throws Exception {
         Set<String> s = chosen(c);
         if (s.isEmpty() || !ClipWatch.shizukuAllowed()) return 0;
+        spare(c);
         Set<String> exempt = exempt(shell("dumpsys deviceidle whitelist"));
         int woke = 0;
         for (String pkg : s) {

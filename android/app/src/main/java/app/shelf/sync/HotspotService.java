@@ -53,7 +53,7 @@ public class HotspotService extends Service {
     private ConnectivityManager net;
     private ConnectivityManager.NetworkCallback cb;
     private volatile Network wifi;
-    private boolean again, spared;
+    private boolean again;
     private int soon = SOON.length;
     private long looked;
 
@@ -193,9 +193,7 @@ public class HotspotService extends Service {
 
     /** Takes this app out of battery saving, or Android would hold its alarms and its traffic back at night. */
     private void spare() {
-        if (spared || getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) return;
-        if (!ClipWatch.shizukuAllowed()) return;
-        try { Awake.shell("dumpsys deviceidle whitelist +" + getPackageName()); spared = true; } catch (Exception e) { Log.w(Hotspot.TAG, "battery saving: " + e); }
+        try { Awake.spare(this); } catch (Exception e) { Log.w(Hotspot.TAG, "battery saving: " + e); }
     }
 
     // ---------- a sign of life ----------

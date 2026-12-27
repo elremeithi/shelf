@@ -201,6 +201,15 @@
         <activity android:name=".CodesActivity" android:label="One-time codes" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AppsActivity" android:label="Phone apps" android:parentActivityName=".BrowseActivity" />
         <activity android:name=".AwakeActivity" android:label="Keep apps awake" android:parentActivityName=".BrowseActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".WireguardActivity" android:label="Keep WireGuard on" android:parentActivityName=".AwakeActivity" android:windowSoftInputMode="adjustResize" />
+        <service
+            android:name=".WireguardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the VPN tunnel the user chose on, and restarts it when it stops working." />
+        </service>
         <activity android:name=".HotspotActivity" android:label="Keep the hotspot connected" android:parentActivityName=".AwakeActivity" android:windowSoftInputMode="adjustResize" />
         <service
             android:name=".HotspotService"

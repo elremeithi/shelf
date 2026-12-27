@@ -114,7 +114,7 @@ public class AwakeActivity extends Activity {
     private void draw() {
         if (isDestroyed()) return;
         LinearLayout page = Ui.page(this);
-        Ui.add(page, Ui.text(this, "Android puts apps to sleep that you haven't opened for a while, and their messages come late or not at all. Tick the ones that should stay awake. RaidPilot looks again every quarter of an hour, and puts it back when the phone changed it.", 15, R.color.dim, false), 8);
+        Ui.add(page, Ui.text(this, "Android puts apps to sleep that you haven't opened for a while, and their messages come late or not at all. Tick the ones that should stay awake. RaidPilot looks again every quarter of an hour, and puts it back when the phone changed it. Everything here goes on during Saving and Super saving too.", 15, R.color.dim, false), 8);
         Set<String> chosen = Awake.chosen(this);
 
         if (!ClipWatch.shizukuAllowed()) {
@@ -147,6 +147,14 @@ public class AwakeActivity extends Activity {
         hb.setOnClickListener(v -> startActivity(new Intent(this, HotspotActivity.class)));
         Ui.add(h, hb, 12);
         Ui.add(page, h, 16);
+
+        LinearLayout g = Ui.card(this);
+        g.addView(Ui.text(this, "Keep WireGuard on", 17, R.color.text, true));
+        g.addView(Ui.text(this, WireguardService.line(this), 14, R.color.dim, false));
+        Button gb = Ui.button(this, "WireGuard: tunnel, key and times", false);
+        gb.setOnClickListener(v -> startActivity(new Intent(this, WireguardActivity.class)));
+        Ui.add(g, gb, 12);
+        Ui.add(page, g, 12);
 
         long woke = Awake.sp(this).getLong("wokeAt", 0), looked = Awake.sp(this).getLong("checkedAt", 0);
         if (!chosen.isEmpty()) {

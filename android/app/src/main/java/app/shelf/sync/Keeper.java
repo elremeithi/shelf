@@ -23,13 +23,14 @@ public class Keeper extends Worker {
         Codes.check(c);
         try { Awake.check(c); } catch (Exception e) { Log.w("awake", "check: " + e); }
         if (Hotspot.on(c) && !HotspotService.running) HotspotService.sync(c);
+        if (Wireguard.on(c) && !WireguardService.running) WireguardService.sync(c);
         return Result.success();
     }
 
     static void plan(Context ctx) {
         Context c = ctx.getApplicationContext();
         WorkManager wm = WorkManager.getInstance(c);
-        if (!Codes.wanted(c) && Awake.chosen(c).isEmpty() && !Hotspot.on(c)) { wm.cancelUniqueWork("keeper"); return; }
+        if (!Codes.wanted(c) && Awake.chosen(c).isEmpty() && !Hotspot.on(c) && !Wireguard.on(c)) { wm.cancelUniqueWork("keeper"); return; }
         wm.enqueueUniquePeriodicWork("keeper", ExistingPeriodicWorkPolicy.KEEP, new PeriodicWorkRequest.Builder(Keeper.class, 15, TimeUnit.MINUTES).build());
     }
 }

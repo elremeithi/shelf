@@ -156,6 +156,13 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 - While it's connected a few bytes go out every 45 seconds, because an iPhone lets go of a phone that's quiet for 90 seconds.
 - An iPhone stops showing its hotspot after a while with nobody on it, and an Android phone can't wake it. The page says what helps on the iPhone.
 
+**Keep WireGuard on** (menu → **Keep apps awake** → **Keep WireGuard on**, from version 2.9), for tunnels in the app [WG Tunnel](https://github.com/wgtunnel/android), tested with its version 5.14.0:
+
+- Starts the tunnel when it's off, and switches it off and on when it's on but an address on the other side doesn't answer: RaidPilot's own, or one you choose. It looks as often as you choose, and at once when the tunnel goes. **Restart the tunnel now** does it by hand.
+- In WG Tunnel switch on **Settings → Android integrations → Remote control** and copy its key. The key stays on this phone.
+- With **I use auto-tunnel**, WG Tunnel decides when the tunnel is on, and RaidPilot only keeps auto-tunnel going and restarts a stuck tunnel.
+- WG Tunnel must use its VPN mode: Android doesn't show other apps a tunnel in kernel or proxy mode.
+
 **Phone apps** (menu → **Phone apps**, from version 2.7):
 
 - Backs up this phone's apps to the hub, without their data, and installs all or some of them on another phone. With Shizuku both happen without a question for each app.

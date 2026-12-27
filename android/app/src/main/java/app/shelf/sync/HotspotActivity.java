@@ -8,7 +8,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.View;
@@ -19,8 +18,6 @@ import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -273,57 +270,9 @@ public class HotspotActivity extends Activity {
 
     // ---------- when ----------
 
-    private void often() {
-        int is = Hotspot.every(this), at = Hotspot.EVERY.length;
-        String[] s = new String[Hotspot.EVERY.length + 1];
-        for (int i = 0; i < Hotspot.EVERY.length; i++) { s[i] = Hotspot.everySays(Hotspot.EVERY[i]); if (Hotspot.EVERY[i] == is) at = i; }
-        s[s.length - 1] = at == s.length - 1 ? "Another time (" + Hotspot.time(is) + ")…" : "Another time…";
-        new AlertDialog.Builder(this).setTitle("How often to try").setSingleChoiceItems(s, at, (d, i) -> {
-            d.dismiss();
-            if (i < Hotspot.EVERY.length) { Hotspot.setEvery(this, Hotspot.EVERY[i]); draw(); } else own();
-        }).setNegativeButton("Close", null).show();
-    }
+    private void often() { Choose.often(this, Hotspot.every(this), m -> { Hotspot.setEvery(this, m); draw(); }); }
 
-    private void own() {
-        int is = Hotspot.every(this);
-        boolean hours = is % 60 == 0;
-        LinearLayout l = Ui.column(this);
-        int p = Ui.dp(this, 20);
-        l.setPadding(p, Ui.dp(this, 8), p, 0);
-        EditText n = Ui.input(this, "Number", InputType.TYPE_CLASS_NUMBER);
-        n.setText(String.valueOf(hours ? is / 60 : is));
-        n.selectAll();
-        l.addView(n);
-        RadioGroup g = new RadioGroup(this);
-        g.setOrientation(LinearLayout.HORIZONTAL);
-        RadioButton m = new RadioButton(this), h = new RadioButton(this);
-        m.setText("Minutes");
-        h.setText("Hours");
-        m.setId(View.generateViewId());
-        h.setId(View.generateViewId());
-        g.addView(m);
-        g.addView(h);
-        g.check(hours ? h.getId() : m.getId());
-        Ui.add(l, g, 8);
-        AlertDialog d = new AlertDialog.Builder(this).setTitle("Try every…").setView(l).setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
-        d.show();
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            int k = 0;
-            try { k = Integer.parseInt(n.getText().toString().trim()); } catch (NumberFormatException ignored) { }
-            long min = g.getCheckedRadioButtonId() == h.getId() ? k * 60L : k;
-            if (min < 1 || min > Hotspot.LONGEST) { n.setError("From 1 minute to 24 hours"); return; }
-            Hotspot.setEvery(this, (int) min);
-            d.dismiss();
-            draw();
-        });
-    }
-
-    private void lasts() {
-        int at = 0;
-        String[] s = new String[Hotspot.LASTS.length];
-        for (int i = 0; i < s.length; i++) { s[i] = Hotspot.lastsSays(Hotspot.LASTS[i]); if (Hotspot.LASTS[i] == Hotspot.lasts(this)) at = i; }
-        new AlertDialog.Builder(this).setTitle("For how long").setSingleChoiceItems(s, at, (d, i) -> { d.dismiss(); Hotspot.setLasts(this, Hotspot.LASTS[i]); draw(); }).setNegativeButton("Close", null).show();
-    }
+    private void lasts() { Choose.lasts(this, Hotspot.lasts(this), m -> { Hotspot.setLasts(this, m); draw(); }); }
 
     // ---------- Shizuku ----------
 

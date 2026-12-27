@@ -620,6 +620,17 @@ def awake():
     shot("awake-again")
 
 
+def savings():
+    """Super saving in the app and Android's own battery saver: what's kept awake goes on (checked by the next two)"""
+    menu("Dashboard")
+    tap(wait("Power saving: Off"), 2)
+    tap(wait("(?s)Super saving\\..*"), 4)
+    wait("Power saving: Super saving")
+    sh("cmd battery unplug; cmd battery set level 40; settings put global low_power 1")
+    time.sleep(2)
+    assert "mIsBatterySaverEnabled=true" in sh("dumpsys power | grep -i mIsBatterySaverEnabled", check=False) or sh("settings get global low_power").strip() == "1"
+
+
 @watched
 def hotspot():
     """The hotspot's Wi-Fi goes off, and the app brings the phone back to it; another name, and how often"""
@@ -676,6 +687,77 @@ def hotspot():
     key("KEYCODE_BACK", 2)
     tap(wait("Keep the iPhone's hotspot connected", cls="Switch"), 3)
     assert "HotspotService" not in sh(f"dumpsys activity services {APP}"), "still running"
+
+
+WG = "com.zaneschepke.wireguardautotunnel"
+
+
+@watched
+def wireguard():
+    """The real WG Tunnel: its tunnel is started, comes back when it goes, and goes off and on when it's stuck"""
+    adb("install", "-g", SHIZUKU.rsplit("/", 1)[0] + "/wgtunnel.apk", timeout=240)
+    print(sh(f"dumpsys package {WG} | grep -m2 version"))
+    sh(f"appops set {WG} ACTIVATE_VPN allow")
+    sh(f"monkey -p {WG} -c android.intent.category.LAUNCHER 1")
+    time.sleep(15)
+    shot("wg-itself")
+    sh(f"am force-stop {WG}")
+    db = f"/data/data/{WG}/databases/wg-tunnel-db"
+    conf = ("[Interface]\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\nAddress = 10.99.0.2/32\n\n"
+            "[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\nAllowedIPs = 10.99.0.0/24\nEndpoint = 10.0.2.2:51820\n")  # WireGuard's own example keys
+    file = f"{SHOTS}/../wg.sql"
+    with open(file, "w") as f:
+        f.write(f"INSERT INTO tunnel_config(name, quick_config) VALUES('test', '{conf}');\nDELETE FROM integration_settings;\n"
+                "INSERT INTO integration_settings(is_remote_control_enabled, remote_key) VALUES(1, 'example-key');\nSELECT id, name FROM tunnel_config;\n")
+    adb("push", file, "/data/local/tmp/wg.sql")
+    print(sh(f"sqlite3 {db} < /data/local/tmp/wg.sql"))
+    sh(f"chown $(stat -c %u:%g /data/data/{WG}) {db}*; restorecon {db}*")
+    up = lambda: "10.99.0.2" in sh("ip addr", check=False)
+
+    def until(want, what):
+        for _ in range(60):
+            if up() == want:
+                return
+            time.sleep(1)
+        raise RuntimeError(what + "\n" + sh(f"logcat -d | grep -i 'ShelfWireguard\\|wireguardautotunnel' | tail -40", check=False))
+
+    menu("Keep apps awake")
+    tap(scroll_to("WireGuard: tunnel, key and times"), 3)
+    fields = [n for n in screen() if n.cls == "EditText"]
+    write(fields[0], "example-key")
+    key("KEYCODE_ESCAPE", 1)
+    tap(scroll_to("Keep it on"), 2)
+    until(True, "the tunnel didn't start")
+    shot("wg-on")
+    sh("input keyevent KEYCODE_SLEEP; dumpsys deviceidle force-idle deep")
+    print("asleep:", sh("dumpsys deviceidle get deep").strip(), "| battery saver:", sh("settings get global low_power").strip())
+    sh(f"am broadcast -a {WG}.STOP_TUNNEL -n {WG}/.core.broadcast.RemoteControlReceiver --es key example-key")
+    until(False, "WG Tunnel didn't stop it")
+    until(True, "the tunnel didn't come back")
+    print("came back by itself, while the phone slept")
+    sh("dumpsys deviceidle unforce; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+    time.sleep(8)
+    # nobody answers at the other end
+    sh("logcat -c")
+    write(scroll_to("Such as 10.0.0.1 or 10.0.0.1:8080"), "10.99.0.1")
+    key("KEYCODE_ESCAPE", 1)
+    key("KEYCODE_HOME", 2)  # leaving the page looks again
+    for _ in range(50):
+        time.sleep(2)
+        said = sh("logcat -d -s ShelfWireguard")
+        if "look: SILENT" in said:
+            break
+    print(said)
+    assert "STOP_TUNNEL" in said and "START_TUNNEL" in said and "look: SILENT" in said, "not switched off and on"
+    until(True, "it stayed off")
+    menu("Keep apps awake")
+    wait("(?s).*10.99.0.1 doesn't answer.*")
+    shot("wg-card")
+    tap(scroll_to("WireGuard: tunnel, key and times"), 3)
+    tap(scroll_to("Keep it on"), 3)
+    assert "WireguardService" not in sh(f"dumpsys activity services {APP}"), "still running"
+    sh(f"pm uninstall {WG}")
+    sh("settings put global low_power 0; cmd battery reset")
 
 
 def apps_out():
@@ -847,7 +929,7 @@ hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
 PARTS = {  # two phones side by side: each takes a while
     "drives": (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed),
     "privacy": (installed, signed_in, shizuku_runs, privacy_check),
-    "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, awake, hotspot, apps_out, apps_in),
+    "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, awake, savings, hotspot, wireguard, apps_out, apps_in),
     "navigate": (installed, signed_in, list_comes, list_without_connection, list_from_the_page, list_from_a_map_app, notes),
     "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, closely, which_place, vacation),
 }
