@@ -699,7 +699,7 @@ def alarm():
         assert "LOCKED" in sh("dumpsys user | grep -m1 State:", check=False), "it was unlocked"
         time.sleep(4)
         shot("alarm-locked")
-        tap(wait("Stop alarm"), 3)
+        tap(wait("(?i)stop alarm"), 3)  # Android writes its buttons in capitals
         assert not rings(), "it goes on"
     finally:
         sh(f"cmd alarm set-time {int(time.time()) * 1000}; settings put global auto_time 1", check=False)
