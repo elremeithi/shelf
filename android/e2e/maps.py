@@ -620,6 +620,64 @@ def awake():
     shot("awake-again")
 
 
+@watched
+def hotspot():
+    """The hotspot's Wi-Fi goes off, and the app brings the phone back to it; another name, and how often"""
+    print(sh("cmd wifi status").splitlines()[:4], sh("cmd wifi list-networks"), sh("cmd wifi list-scan-results"))
+    on = lambda: next((l for l in sh("cmd wifi status").splitlines() if l.startswith("Wifi is connected to")), "")
+    assert "AndroidWifi" in on(), "the emulator has no Wi-Fi"
+    number = next(l.split()[0] for l in sh("cmd wifi list-networks").splitlines() if "AndroidWifi" in l)
+    path = sh(f"pm path {APP}").strip().split(":", 1)[1]
+    said = sh(f"su 2000 sh -c 'CLASSPATH={path} app_process /system/bin app.shelf.sync.WifiJoin {number}'", timeout=60).strip()
+    print("the helper that joins a known network:", said)
+    assert said == "joining", said
+    menu("Keep apps awake")
+    wait("Keep the iPhone's hotspot connected")
+    shot("hotspot-card")
+    tap(wait("Names, how often and how long", cls="Button"), 3)
+    write(next(n for n in screen() if n.cls == "EditText"), "AndroidWifi")
+    key("KEYCODE_ESCAPE", 1)
+    tap(wait("Add", cls="Button"), 2)
+    wait("AndroidWifi, used")
+    tap(wait("Keep it connected", cls="Switch"), 2)
+    wait("(?s)Connected to AndroidWifi since .*", t=40)
+    shot("hotspot-connected")
+    sh("cmd wifi set-wifi-enabled disabled")
+    time.sleep(2)
+    assert not on()
+    for _ in range(45):
+        time.sleep(2)
+        if "AndroidWifi" in on():
+            break
+    else:
+        raise RuntimeError("not joined again: " + sh("logcat -d -s ShelfHotspot")[-1500:])
+    wait("(?s)Connected to AndroidWifi since .*", t=40)
+    white, beats = sh("dumpsys deviceidle whitelist"), sh("dumpsys alarm | grep -A3 'hotspot' | head -12", check=False)
+    assert APP in white, white
+    print(beats)
+    # another hotspot instead, which isn't around
+    write(next(n for n in screen() if n.cls == "EditText"), "Example Phone")
+    key("KEYCODE_ESCAPE", 1)
+    tap(wait("Add", cls="Button"), 2)
+    tap(wait("AndroidWifi, used"), 2)
+    wait("AndroidWifi, not used")
+    wait("(?s)On another Wi-Fi .AndroidWifi.*Next try at.*", t=60)
+    shot("hotspot-two")
+    tap(scroll_to("How often to try: Every 5 minutes"), 2)
+    shot("hotspot-often")
+    tap(wait("Another time.*"), 2)
+    write(next(n for n in screen() if n.cls == "EditText"), "3")
+    tap(wait("Hours"), 1)
+    tap(wait("Save|SAVE", cls="Button"), 2)
+    scroll_to("How often to try: Every 3 hours")
+    scroll_to("On the iPhone")
+    shot("hotspot-iphone")
+    assert 'name="every" value="180"' in sh(f"cat /data/data/{APP}/shared_prefs/hotspot.xml")
+    key("KEYCODE_BACK", 2)
+    tap(wait("Keep the iPhone's hotspot connected", cls="Switch"), 3)
+    assert "HotspotService" not in sh(f"dumpsys activity services {APP}"), "still running"
+
+
 def apps_out():
     """This phone's apps go to RaidPilot"""
     menu("Phone apps")
@@ -789,7 +847,7 @@ hub("PUT", "/api/services/timeline", {"on": True}, phone.web)
 PARTS = {  # two phones side by side: each takes a while
     "drives": (installed, signed_in, shared_text, shizuku_runs, vela_drives, brought_over, recording, followed),
     "privacy": (installed, signed_in, shizuku_runs, privacy_check),
-    "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, awake, apps_out, apps_in),
+    "tools": (installed, signed_in, shizuku_runs, codes, codes_come, codes_mend, tools_apps, awake, hotspot, apps_out, apps_in),
     "navigate": (installed, signed_in, list_comes, list_without_connection, list_from_the_page, list_from_a_map_app, notes),
     "places": (installed, signed_in, shizuku_runs, recording, copies, saves_power, closely, which_place, vacation),
 }

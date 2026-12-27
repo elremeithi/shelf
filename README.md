@@ -148,6 +148,14 @@ The app also syncs the clipboard with your PC (menu → **Clipboard sync**, then
 
 - Pick the apps the phone must not put to sleep, such as your mail app. RaidPilot takes them out of battery saving and puts them back in when you untick them. It looks again now and then, because some phones undo it.
 
+**Keep the hotspot connected** (menu → **Keep apps awake** → **Keep the iPhone's hotspot connected**, from version 2.9, needs Shizuku and Android 11 or later):
+
+- For a phone that gets its internet from another one. When the connection drops, RaidPilot tries again at once, twice more in the first minute, and then as often as you choose, from every minute to every 24 hours. It can run until you switch it off, or for 1 to 24 hours.
+- Give it one or more hotspot names and tick the ones to use; they're tried from the top. The phone must have joined each of them once, so it knows the password. RaidPilot never sees it.
+- On another Wi-Fi it stays there, unless you allow **Leave another Wi-Fi for it**. Wi-Fi that's off is switched on, except in airplane mode.
+- While it's connected a few bytes go out every 45 seconds, because an iPhone lets go of a phone that's quiet for 90 seconds.
+- An iPhone stops showing its hotspot after a while with nobody on it, and an Android phone can't wake it. The page says what helps on the iPhone.
+
 **Phone apps** (menu → **Phone apps**, from version 2.7):
 
 - Backs up this phone's apps to the hub, without their data, and installs all or some of them on another phone. With Shizuku both happen without a question for each app.

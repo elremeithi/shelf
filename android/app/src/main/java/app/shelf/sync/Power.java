@@ -99,7 +99,7 @@ final class Power {
             });
             Ui.add(l, card, i == OFF ? 4 : 10);
         }
-        Ui.add(l, Ui.text(a, "Never slowed: the panic button, unlocking the server, sign-in prompts, one-time codes, and what you start yourself, like Sync now.", 13, R.color.dim, false), 14);
+        Ui.add(l, Ui.text(a, "Never slowed: the panic button, unlocking the server, sign-in prompts, one-time codes, keeping the hotspot connected, and what you start yourself, like Sync now.", 13, R.color.dim, false), 14);
         d.show();
     }
 }

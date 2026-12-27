@@ -14,6 +14,8 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.Switch;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
@@ -126,6 +128,25 @@ public class AwakeActivity extends Activity {
             }
             Ui.add(page, w, 16);
         }
+
+        LinearLayout h = Ui.card(this), hr = Ui.row(this), ht = Ui.column(this);
+        ht.addView(Ui.text(this, "Keep the iPhone's hotspot connected", 17, R.color.text, true));
+        TextView hs = Ui.text(this, HotspotService.line(this), 14, R.color.dim, false);
+        ht.addView(hs);
+        hr.addView(ht, Ui.weight(this, 0));
+        Switch sw = new Switch(this);
+        sw.setChecked(Hotspot.on(this));
+        sw.setContentDescription("Keep the iPhone's hotspot connected");
+        sw.setOnCheckedChangeListener((v, on) -> {
+            if (on && (Hotspot.wanted(this).isEmpty() || !ClipWatch.shizukuAllowed())) { sw.setChecked(false); startActivity(new Intent(this, HotspotActivity.class)); return; } // its name first
+            if (on != Hotspot.on(this)) { Hotspot.set(this, on); hs.setText(HotspotService.line(this)); }
+        });
+        hr.addView(sw);
+        h.addView(hr);
+        Button hb = Ui.button(this, "Names, how often and how long", false);
+        hb.setOnClickListener(v -> startActivity(new Intent(this, HotspotActivity.class)));
+        Ui.add(h, hb, 12);
+        Ui.add(page, h, 16);
 
         long woke = Awake.sp(this).getLong("wokeAt", 0), looked = Awake.sp(this).getLong("checkedAt", 0);
         if (!chosen.isEmpty()) {
