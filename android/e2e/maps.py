@@ -599,10 +599,12 @@ def tools_apps():
 
 def trouble():
     """The Troubleshooter: an app crashes, and one text file says so, without what's private"""
-    sh("log -t VelaTest 'mail sam@example.com from app.vela'; monkey -p app.vela -c android.intent.category.LAUNCHER 1")
+    app = "com.google.android.deskclock"  # one that doesn't catch its own crashes
+    sh(f"log -t ClockTest 'mail sam@example.com from {app}'; monkey -p {app} -c android.intent.category.LAUNCHER 1")
+    time.sleep(8)
+    print("running:", sh(f"pidof {app}", check=False).strip(), "| crash:", sh(f"am crash {app}", check=False).strip())
     time.sleep(6)
-    sh("am crash app.vela")
-    time.sleep(4)
+    print("Android kept:", sh("dumpsys dropbox | grep -E 'crash|anr' | tail -n 5", check=False), sh(f"dumpsys activity exit-info {app} | head -n 30", check=False))
     menu("Troubleshooter")
     shot("trouble")
     tap(wait("Which app\\?.*"), 2)
@@ -610,8 +612,8 @@ def trouble():
     tap(wait("Close"), 1)  # the X at the top right
     assert not there("No app in particular"), "the X doesn't close it"
     tap(wait("Which app\\?.*"), 2)
-    tap(scroll_to("Vela.*"), 2)
-    wait("App: Vela.*")
+    tap(wait("Clock"), 2)
+    wait("App: Clock")
     began = time.time()
     tap(scroll_to("Make the file"), 1)
     wait("Your file is ready", t=240)
@@ -620,8 +622,9 @@ def trouble():
     text = sh(f"su root cat /data/data/{APP}/cache/trouble/phone-problem.txt", timeout=60)
     print(len(text), "characters\n" + text[:3000])
     print("sections:", [(p.split("\n", 1)[0], len(p)) for p in text.split("\n## ")[1:]])
-    assert "(app.vela)" in text and "sam@example.com" not in text and "<mail-1>" in text, "what's private"
-    assert "data_app_crash app.vela" in text and "VelaTest" in text and "versionName" in text, "the crash"
+    assert f"({app})" in text and "sam@example.com" not in text and "<mail-1>" in text, "what's private"
+    print("the crash in it:", text.split("## Reports of crashes and freezes")[1][:2500])
+    assert re.search(rf"_app_crash {app}", text) and "ClockTest" in text and "versionName" in text, "the crash"
     assert 5_000 < len(text) < 450_000, len(text)
     key("KEYCODE_HOME")
 
